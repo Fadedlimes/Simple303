@@ -852,7 +852,7 @@ void Simple303AudioProcessorEditor::resized()
         dlyTimeBox.setBounds(dx, knobY + 6, 120, S116::kSelectH);
         S116::layout::placeKnob(dlyFdbkKnob, *captionFor[&dlyFdbkKnob], dx + 140, knobY, 80, 52, false);
         S116::layout::placeKnob(dlyMixKnob, *captionFor[&dlyMixKnob], dx + 230, knobY, 80, 52, false);
-        S116::layout::placeButton(dlyPingPongToggle, dx + 320, knobY + 100, 110);
+        S116::layout::placeButton(dlyPingPongToggle, dx + 330, knobY + 240, 110);
 
         // Reverb
         int rx = x + 720;
@@ -1250,10 +1250,7 @@ void Simple303AudioProcessorEditor::runSelfTest()
         playStopButton.setToggleState(true, juce::dontSendNotification);
         if (playStopButton.onClick) playStopButton.onClick();
         int startStep = audioProcessor.currentStepIndex.load();
-        juce::AudioBuffer<float> buf (2, 512);
-        juce::MidiBuffer midi;
-        audioProcessor.prepareToPlay (44100.0, 512);
-        for (int i = 0; i < 200; ++i) audioProcessor.processBlock (buf, midi);
+        juce::Thread::sleep (700);
         int endStep = audioProcessor.currentStepIndex.load();
         std::cerr << "playhead: start=" << startStep << " end=" << endStep << "\n";
         playStopButton.setToggleState(false, juce::dontSendNotification);
