@@ -126,6 +126,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     pasteBtn.setName("pasteBtn");
 
     themeSelector.setName("themeSelector");
+    chassisSelector.setName("chassisSelector");
     savePresetBtn.setName("savePresetBtn");
     loadPresetBtn.setName("loadPresetBtn");
 
@@ -432,6 +433,14 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     content.addChildComponent(themeSelector);
     comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "THEME", themeSelector));
 
+    chassisSelector.addItem("Graphite", 1);
+    chassisSelector.addItem("JP-8000 Blue", 2);
+    chassisSelector.addItem("Classic Silver", 3);
+    chassisSelector.addItem("SH-101 Red", 4);
+    chassisSelector.onChange = [this]() { updateThemeColors(); };
+    content.addChildComponent(chassisSelector);
+    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "GUI_THEME", chassisSelector));
+
     savePresetBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
     savePresetBtn.onClick = [this]()
     {
@@ -503,6 +512,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     randRootBox.getProperties().set("paramID", "RANDROOT");
     randScaleBox.getProperties().set("paramID", "RANDSCALE");
     themeSelector.getProperties().set("paramID", "THEME");
+    chassisSelector.getProperties().set("paramID", "GUI_THEME");
 
     setEditPattern(0);
     setViewPage(0);
@@ -574,6 +584,26 @@ void Simple303AudioProcessorEditor::updateThemeColors()
     int themeId = themeSelector.getSelectedId();
     customLookAndFeel.isTransPrideTheme = (themeId == 6);
 
+    int chassisId = chassisSelector.getSelectedId() - 1;
+    if (chassisId < 0) chassisId = 0;
+    S116::skin().setTheme(static_cast<S116::ThemeId>(chassisId));
+    S116::skin().refreshLed();
+
+    juce::Colour ledBase = juce::Colour(0xffff2828);
+    switch (themeId)
+    {
+        case 1: ledBase = juce::Colour(0xffff2828); break;
+        case 2: ledBase = juce::Colour(0xff39ff14); break;
+        case 3: ledBase = juce::Colour(0xff00f5d4); break;
+        case 4: ledBase = juce::Colour(0xffc084fc); break;
+        case 5: ledBase = juce::Colour(0xffff9e00); break;
+        case 6: ledBase = juce::Colour(0xfff472b6); break;
+        default: break;
+    }
+    S116::skin().setLedColour(ledBase);
+
+    silverLookAndFeel.applyTheme();
+
     switch (themeId)
     {
         case 1: customLookAndFeel.ledGlowColour = juce::Colour(0xffff2828); customLookAndFeel.playheadColour = juce::Colour(0xffffb703); break;
@@ -584,6 +614,7 @@ void Simple303AudioProcessorEditor::updateThemeColors()
         case 6: customLookAndFeel.ledGlowColour = juce::Colour(0xfff472b6); customLookAndFeel.playheadColour = juce::Colour(0xff5bcefa); break;
         default: break;
     }
+    sendLookAndFeelChange();
     repaint();
 }
 
@@ -762,6 +793,7 @@ void Simple303AudioProcessorEditor::resized()
     revMixKnob.setVisible(isFx);
 
     themeSelector.setVisible(isSet);
+    chassisSelector.setVisible(isSet);
     savePresetBtn.setVisible(isSet);
     loadPresetBtn.setVisible(isSet);
 
@@ -776,9 +808,10 @@ void Simple303AudioProcessorEditor::resized()
         auto ca = settingsPanel.getContentArea();
         int sx = settingsPanel.getX() + ca.getX();
         int sy = settingsPanel.getY() + ca.getY();
-        themeSelector.setBounds(sx, sy + 30, 240, 28);
-        savePresetBtn.setBounds(sx, sy + 100, 160, 32);
-        loadPresetBtn.setBounds(sx + 170, sy + 100, 160, 32);
+        chassisSelector.setBounds(sx, sy + 30, 240, 28);
+        themeSelector.setBounds(sx, sy + 70, 240, 28);
+        savePresetBtn.setBounds(sx, sy + 140, 160, 32);
+        loadPresetBtn.setBounds(sx + 170, sy + 140, 160, 32);
     }
     else if (isFx)
     {

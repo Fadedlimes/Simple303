@@ -359,6 +359,7 @@ private:
 
     // Settings Components
     juce::ComboBox themeSelector;
+    juce::ComboBox chassisSelector;
     juce::TextButton savePresetBtn { "SAVE XML PRESET" };
     juce::TextButton loadPresetBtn { "LOAD XML PRESET" };
     std::unique_ptr<juce::FileChooser> fileChooser;
