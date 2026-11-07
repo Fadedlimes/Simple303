@@ -65,15 +65,29 @@ namespace S116
             uiTypeface = uiFace; monoTypeface = monoFace;
         }
 
+        // ---- text size (accessibility) -------------------------------------
+        /** Multiplies every UI and mono font height (captions, labels, buttons, readouts, LCD text, popups).
+            Range 0.9 to 1.3: up to 1.3 the text still fits the standard plate and button sizes. Listeners
+            (SkinnedComponent, your editor) are notified; call laf.applyTheme() and sendLookAndFeelChange() in the editor. */
+        void setTextScale (float scale)
+        {
+            scale = juce::jlimit (0.9f, 1.3f, scale);
+            if (std::abs (scale - textScale) < 0.001f) return;
+            textScale = scale;
+            sendChangeMessage();
+        }
+
+        float getTextScale() const noexcept { return textScale; }
+
         /** UI font (condensed bold). kerning is a fraction of height: CSS letter-spacing 1.4px @14px = 0.1 */
         juce::Font ui (float height, float kerning = 0.0f) const
         {
-            return make (uiTypeface, height, true, juce::Font::getDefaultSansSerifFontName()).withExtraKerningFactor (kerning);
+            return make (uiTypeface, height * textScale, true, juce::Font::getDefaultSansSerifFontName()).withExtraKerningFactor (kerning);
         }
 
         juce::Font mono (float height) const
         {
-            return make (monoTypeface, height, false, juce::Font::getDefaultMonospacedFontName());
+            return make (monoTypeface, height * textScale, false, juce::Font::getDefaultMonospacedFontName());
         }
 
         // ---- cached knob art -----------------------------------------------
@@ -211,6 +225,7 @@ namespace S116
         Theme   current;
         ThemeId id = ThemeId::GraphiteRed;
         juce::Colour ledBaseColour { 0xffff3047 };
+        float textScale = 1.0f;
         juce::Typeface::Ptr uiTypeface, monoTypeface;
         std::map<std::tuple<int, bool, int>, juce::Image> knobCache;
     };
