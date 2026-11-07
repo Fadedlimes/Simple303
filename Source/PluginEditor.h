@@ -295,6 +295,14 @@ private:
     juce::TextButton fxTabBtn { "FX RACK" };
     juce::TextButton settingsTabBtn { "SETTINGS" };
 
+    // S-116 canvas and scaffolding
+    juce::Component content;
+    S116::ChassisBackground chassisBackground;
+    S116::HeaderBar headerBar;
+    S116::SectionPanel synthPanel { "SYNTHESIZER" };
+    S116::SectionPanel fxPanel { "FX RACK" };
+    S116::SectionPanel settingsPanel { "SETTINGS" };
+
     // Standard 303 & Devil Fish Knobs
     juce::Slider tuningKnob, waveKnob, cutoffKnob, resonanceKnob, envModKnob, decayKnob, accentKnob, driveKnob, volumeKnob, tempoKnob;
     juce::Slider trackKnob, fmKnob, accDecayKnob, slideTimeKnob;
