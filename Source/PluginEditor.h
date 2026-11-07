@@ -3,6 +3,11 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "S116Theme.h"
+#include "SkinManager.h"
+#include "SilverLookAndFeel.h"
+#include "S116Widgets.h"
+#include "S116Layout.h"
 
 class Simple303LookAndFeel : public juce::LookAndFeel_V4
 {
@@ -281,6 +286,7 @@ private:
 
     Simple303AudioProcessor& audioProcessor;
     Simple303LookAndFeel customLookAndFeel;
+    SilverLookAndFeel silverLookAndFeel;
 
     // View Navigation
     enum class TabView { Synth, FxRack, Settings };
@@ -299,7 +305,7 @@ private:
     // FX 2: Stereo Delay Controls
     juce::ComboBox dlyTimeBox;
     juce::Slider dlyFdbkKnob, dlyMixKnob;
-    juce::ToggleButton dlyPingPongToggle { "PING PONG" };
+    juce::TextButton dlyPingPongToggle { "PING PONG" };
 
     // FX 3: Plate Reverb Controls
     juce::Slider revSizeKnob, revDecayKnob, revPreDlyKnob, revHpfKnob, revLpfKnob, revMixKnob;

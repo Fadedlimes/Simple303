@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <iostream>
+#include "BinaryData.h"
 
 static juce::String midiNoteToName(int note)
 {
@@ -12,7 +13,10 @@ static juce::String midiNoteToName(int note)
 Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProcessor& p)
 : AudioProcessorEditor(&p), audioProcessor(p)
 {
-    setLookAndFeel(&customLookAndFeel);
+    setLookAndFeel(&silverLookAndFeel);
+    S116::skin().setTypefaces(
+        juce::Typeface::createSystemTypefaceFor(BinaryData::BarlowCondensedBold_ttf, BinaryData::BarlowCondensedBold_ttfSize),
+        juce::Typeface::createSystemTypefaceFor(BinaryData::ShareTechMonoRegular_ttf, BinaryData::ShareTechMonoRegular_ttfSize));
     setSize(1060, 475);
 
     // Debug inventory: member names (generated mechanically from header)
@@ -141,7 +145,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
 
     setupFxKnob(dlyFdbkKnob);
     setupFxKnob(dlyMixKnob);
-    dlyPingPongToggle.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
+    dlyPingPongToggle.setClickingTogglesState(true);
+    dlyPingPongToggle.setColour(juce::TextButton::textColourOffId, juce::Colours::white);
     addChildComponent(dlyPingPongToggle);
 
     // FX 3: Plate Reverb Knobs

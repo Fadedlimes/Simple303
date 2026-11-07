@@ -18,6 +18,8 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
+add_subdirectory(s116-ui ${CMAKE_BINARY_DIR}/s116_ui)
+
 file(GLOB_RECURSE DSP_SOURCES "DSPCode/*.cpp" "DSPCode/*.h")
 file(GLOB_RECURSE PLUGIN_SOURCES "Source/*.cpp" "Source/*.h")
 
@@ -61,6 +63,7 @@ target_compile_definitions(Simple303
 
 target_link_libraries(Simple303
     PRIVATE
+        s116_ui
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_basics
