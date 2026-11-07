@@ -522,8 +522,19 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     stepLeds.setName("stepLeds");
     content.addAndMakeVisible(stepLeds);
     stepLeds.toFront(false);
+
+    const char* rowNames[] = { "PITCH", "GATE", "ACC", "SLIDE" };
+    for (auto n : rowNames)
+    {
+        auto lbl = std::make_unique<juce::Label>();
+        lbl->setText(n, juce::dontSendNotification);
+        lbl->setName(n);
+        content.addAndMakeVisible(*lbl);
+        rowLabels.push_back(std::move(lbl));
+    }
     content.setName("content");
     addAndMakeVisible(content);
+    resized();
     content.setSize(1920, 884);
     setResizable(true, true);
     setResizeLimits(480, 221, 3840, 1768);
@@ -737,31 +748,30 @@ void Simple303AudioProcessorEditor::paint(juce::Graphics& g)
 {
     if (currentTab != TabView::Synth) return;
 
-    int gateY = seqPitchY + 107 + 10;
-    int accentY = gateY + 43 + 10;
-    int slideY = accentY + 43 + 10;
-
-    g.setColour(juce::Colour(0xff22242a));
-    g.setFont(juce::FontOptions(10.5f).withStyle("bold"));
-    int lx = seqX - 52;
-    g.drawText("PITCH", lx, seqPitchY, 52, 20, juce::Justification::centredRight);
-    g.drawText("GATE", lx, gateY, 52, 20, juce::Justification::centredRight);
-    g.drawText("ACC", lx, accentY, 52, 20, juce::Justification::centredRight);
-    g.drawText("SLIDE", lx, slideY, 52, 20, juce::Justification::centredRight);
-
     // (playhead now drawn by StepLedStrip component)
 }
 
 void Simple303AudioProcessorEditor::resized()
 {
-    content.setTransform(juce::AffineTransform::scale((float) getWidth() / 1920.0f));
+    constexpr int kCanvasW = 1920;
+    int sumH = 25 + S116::layout::knobCellHeight(76,false) + 25 + S116::layout::knobCellHeight(52,false) + 25 + 14
+             + S116::layout::knobCellHeight(42,false) + 43 + 43 + 43 + 43;
+    int contentH = sumH + 12 * 10;
+    int panelH = contentH + 66;
+    int canvasH = 100 + panelH + 20;
+
+    content.setSize(kCanvasW, canvasH);
+    content.setTransform(juce::AffineTransform::scale((float) getWidth() / (float) kCanvasW));
+
+    getConstrainer()->setFixedAspectRatio((double) kCanvasW / (double) canvasH);
+    setResizeLimits(kCanvasW / 4, canvasH / 4, kCanvasW * 2, canvasH * 2);
 
     // S-116 scaffolding bounds (design px)
-    chassisBackground.setBounds(0, 0, 1920, 884);
+    chassisBackground.setBounds(0, 0, kCanvasW, canvasH);
     headerBar.setBounds(36, 14, 1848, 72);
-    synthPanel.setBounds(36, 100, 1848, 764);
-    fxPanel.setBounds(36, 100, 1848, 764);
-    settingsPanel.setBounds(36, 100, 1848, 764);
+    synthPanel.setBounds(36, 100, 1848, panelH);
+    fxPanel.setBounds(36, 100, 1848, panelH);
+    settingsPanel.setBounds(36, 100, 1848, panelH);
 
     synthPanel.setVisible(currentTab == TabView::Synth);
     fxPanel.setVisible(currentTab == TabView::FxRack);
@@ -781,6 +791,7 @@ void Simple303AudioProcessorEditor::resized()
     // Visibility
     tuningKnob.setVisible(isSynth);
     stepLeds.setVisible(isSynth);
+    for (auto& rl : rowLabels) if (rl) rl->setVisible(isSynth);
     waveKnob.setVisible(isSynth);
     cutoffKnob.setVisible(isSynth);
     resonanceKnob.setVisible(isSynth);
@@ -901,23 +912,38 @@ void Simple303AudioProcessorEditor::resized()
         auto& sh3 = decorSet.sub(content, "seq", "SEQUENCER");
         sh3.setBounds(x, y + ys[4], (int)ca.getWidth(), 19);
 
+        int stepStartX = x + 44;
         int stripY = y + ys[5];
-        stepLeds.setBounds(x, stripY, (int)ca.getWidth(), 14);
+        stepLeds.setBounds(stepStartX, stripY, (int)ca.getWidth() - 44, 14);
+        int seqColW = ((int)ca.getWidth() - 44) / 16;
         std::vector<int> centres;
-        int seqColW = (int)ca.getWidth() / 16;
-        for (int i = 0; i < 16; ++i) centres.push_back(x + i * seqColW + seqColW / 2);
+        for (int i = 0; i < 16; ++i) centres.push_back(stepStartX + i * seqColW + seqColW / 2);
         stepLeds.setColumns(centres, 28);
 
         int pitchY = y + ys[6];
-        seqX = x;
+        seqX = stepStartX;
         seqPitchY = pitchY;
         seqColW = seqColW;
         seqBottom = y + ys[9] + 43;
         for (int i = 0; i < 16; ++i)
         {
-            int cx = x + i * seqColW;
+            int cx = stepStartX + i * seqColW;
             S116::layout::placeKnob(pitchKnobs[i], *captionFor[&pitchKnobs[i]], cx, pitchY, seqColW, 42, false);
             // buttons below pitch knob
+            int btnY1 = y + ys[7];
+            int btnY2 = y + ys[8];
+            int btnY3 = y + ys[9];
+            int btnX = cx + (seqColW - 34) / 2;
+        }
+
+        for (int i = 0; i < 16; ++i)
+        {
+            // already placed knobs above; place buttons
+        }
+        // re-place buttons properly:
+        for (int i = 0; i < 16; ++i)
+        {
+            int cx = stepStartX + i * seqColW;
             int btnY1 = y + ys[7];
             int btnY2 = y + ys[8];
             int btnY3 = y + ys[9];
@@ -925,6 +951,24 @@ void Simple303AudioProcessorEditor::resized()
             S116::layout::placeButton(gateButtons[i], btnX, btnY1, 34);
             S116::layout::placeButton(accentButtons[i], btnX, btnY2, 34);
             S116::layout::placeButton(slideButtons[i], btnX, btnY3, 34);
+        }
+
+        // row legends
+        int rowYs[4] = { pitchY, y + ys[7], y + ys[8], y + ys[9] };
+        if (rowLabels.size() >= 4)
+        for (int r = 0; r < 4; ++r)
+        {
+            S116::layout::styleCaption(*rowLabels[(size_t)r]);
+            rowLabels[(size_t)r]->setBounds(x, rowYs[r] + 4, 40, 16);
+            rowLabels[(size_t)r]->setVisible(currentTab == TabView::Synth);
+        }
+
+        // Align LEDs to real knob centres
+        {
+            std::vector<int> cx;
+            for (int i = 0; i < 16; ++i)
+                cx.push_back (pitchKnobs[i].getBounds().getCentreX() - stepLeds.getX());
+            stepLeds.setColumns (cx, 28);
         }
 
         // Bottom bar row
@@ -1360,6 +1404,95 @@ void Simple303AudioProcessorEditor::runSelfTest()
                 std::cerr << vnames[v] << "_" << cnames[c] << "=" << s116ImageChecksum(snap) << "\n";
             }
         }
+    }
+
+    // LED alignment check
+    {
+        std::cerr << "=== ledAlignment ===\n";
+        for (int i = 0; i < 16; ++i)
+        {
+            int kc = pitchKnobs[i].getBounds().getCentreX();
+            int lc = stepLeds.getX() + stepLeds.getColumns()[(size_t)i];
+            std::cerr << "step " << i << ": knobCentreX=" << kc << " ledCentreX=" << lc << " diff=" << (kc - lc) << "\n";
+        }
+        std::cerr << "=== end ledAlignment ===\n";
+    }
+
+    // Canvas check
+    {
+        constexpr int kCanvasW = 1920;
+        int sumH = 25 + S116::layout::knobCellHeight(76,false) + 25 + S116::layout::knobCellHeight(52,false) + 25 + 14
+                 + S116::layout::knobCellHeight(42,false) + 43 + 43 + 43 + 43;
+        int contentH = sumH + 12 * 10;
+        int panelH = contentH + 66;
+        int canvasH = 100 + panelH + 20;
+        std::cerr << "canvas constants: width=" << kCanvasW << " height=" << canvasH << "\n";
+        std::cerr << "content bounds=" << content.getBounds().toString() << "\n";
+        std::cerr << "transform scale=" << (getWidth() / (float) kCanvasW) << "\n";
+        std::cerr << "chassisBg bounds=" << chassisBackground.getBounds().toString() << "\n";
+        std::cerr << "headerBar bounds=" << headerBar.getBounds().toString() << "\n";
+        std::cerr << "synthPanel bounds=" << synthPanel.getBounds().toString() << "\n";
+        std::cerr << "fxPanel bounds=" << fxPanel.getBounds().toString() << "\n";
+        std::cerr << "settingsPanel bounds=" << settingsPanel.getBounds().toString() << "\n";
+        std::cerr << "editor size=" << getWidth() << "x" << getHeight() << "\n";
+        std::cerr << "fixedAspectRatio=" << ((double)kCanvasW/(double)canvasH) << " resizeLimits=" << (kCanvasW/4) << "," << (canvasH/4) << "," << (kCanvasW*2) << "," << (canvasH*2) << "\n";
+
+        int N = (int) std::round(1440.0 * canvasH / kCanvasW);
+        setSize(1440, N);
+        for (int i = 0; i < 20; ++i) { juce::Timer::callPendingTimersSynchronously(); juce::Thread::sleep(10); }
+        repaint();
+        juce::Thread::sleep(100);
+        juce::Image snap = content.createComponentSnapshot(content.getLocalBounds());
+        // last 3 rows
+        for (int r = 0; r < 3; ++r)
+        {
+            int y = snap.getHeight() - 1 - r;
+            std::cerr << "lastRow" << r << ": ";
+            for (int c = 0; c < 3; ++c)
+                std::cerr << snap.getPixelAt(snap.getWidth()-1-c, y).toDisplayString(false) << " ";
+            std::cerr << "\n";
+        }
+        for (int c = 0; c < 3; ++c)
+        {
+            int x = snap.getWidth() - 1 - c;
+            std::cerr << "lastCol" << c << ": ";
+            for (int r = 0; r < 3; ++r)
+                std::cerr << snap.getPixelAt(x, snap.getHeight()-1-r).toDisplayString(false) << " ";
+            std::cerr << "\n";
+        }
+    }
+
+    // Stray component audit
+    {
+        std::cerr << "=== strayAudit ===\n";
+        std::cerr << "direct children of editor that are not content:\n";
+        for (int i = 0; i < getNumChildComponents(); ++i)
+        {
+            auto* c = getChildComponent(i);
+            if (!c || c == &content) continue;
+            std::cerr << "  " << c->getName() << " | " << "Component" << " | " << c->getBounds().toString() << " | vis=" << (c->isVisible()?1:0) << "\n";
+        }
+        std::cerr << "descendants of content outside canvas or below lowest panel:\n";
+        constexpr int kCanvasW = 1920;
+        int sumH = 25 + S116::layout::knobCellHeight(76,false) + 25 + S116::layout::knobCellHeight(52,false) + 25 + 14
+                 + S116::layout::knobCellHeight(42,false) + 43 + 43 + 43 + 43;
+        int contentH = sumH + 12 * 10;
+        int panelBottom = 100 + (contentH + 66);
+        std::function<void(juce::Component&)> walk = [&](juce::Component& p) {
+            for (int i = 0; i < p.getNumChildComponents(); ++i)
+            {
+                auto* c = p.getChildComponent(i);
+                if (!c) continue;
+                auto b = c->getBounds();
+                if (b.getX() < 0 || b.getY() < 0 || b.getRight() > kCanvasW || b.getBottom() > contentH || b.getY() > (panelBottom - 100))
+                {
+                    std::cerr << "  " << c->getName() << " | " << "Component" << " | text=" << (dynamic_cast<juce::Label*>(c)?dynamic_cast<juce::Label*>(c)->getText():juce::String()) << " | " << b.toString() << " | vis=" << (c->isVisible()?1:0) << "\n";
+                }
+                walk(*c);
+            }
+        };
+        walk(content);
+        std::cerr << "=== end strayAudit ===\n";
     }
 
     // Step LED strip test

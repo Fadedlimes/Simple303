@@ -17,6 +17,7 @@ public:
     }
 
     int getActive() const { return active; }
+    const std::vector<int>& getColumns() const { return centres; }
 
     void paint (juce::Graphics& g) override
     {

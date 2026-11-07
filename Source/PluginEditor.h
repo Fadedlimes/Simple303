@@ -305,6 +305,7 @@ private:
     S116::SectionPanel fxPanel { "FX RACK" };
     S116::SectionPanel settingsPanel { "SETTINGS" };
     StepLedStrip stepLeds;
+    std::vector<std::unique_ptr<juce::Label>> rowLabels;
 
     std::vector<std::unique_ptr<juce::Label>> captionLabels;
     std::map<juce::Slider*, juce::Label*> captionFor;
