@@ -9,6 +9,7 @@
 #include "SilverLookAndFeel.h"
 #include "S116Widgets.h"
 #include "S116Layout.h"
+#include "StepLedStrip.h"
 
 class Simple303LookAndFeel : public juce::LookAndFeel_V4
 {
@@ -303,6 +304,7 @@ private:
     S116::SectionPanel synthPanel { "SYNTHESIZER" };
     S116::SectionPanel fxPanel { "FX RACK" };
     S116::SectionPanel settingsPanel { "SETTINGS" };
+    StepLedStrip stepLeds;
 
     std::vector<std::unique_ptr<juce::Label>> captionLabels;
     std::map<juce::Slider*, juce::Label*> captionFor;

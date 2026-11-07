@@ -519,6 +519,9 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     setViewPage(0);
     updateThemeColors();
 
+    stepLeds.setName("stepLeds");
+    content.addAndMakeVisible(stepLeds);
+    stepLeds.toFront(false);
     content.setName("content");
     addAndMakeVisible(content);
     content.setSize(1920, 884);
@@ -707,6 +710,22 @@ void Simple303AudioProcessorEditor::timerCallback()
             pageBtns[p].setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
     }
 
+    // Drive step LED strip
+    {
+        bool playing = audioProcessor.isPlaying.load();
+        int playBank = audioProcessor.currentPlayPatternIndex.load();
+        int curStep = audioProcessor.currentStepIndex.load();
+        int active = -1;
+        if (playing && playBank == currentEditPattern)
+        {
+            int playPage = curStep / 16;
+            int playStepInPage = curStep % 16;
+            if (playPage == currentViewPage)
+                active = playStepInPage;
+        }
+        stepLeds.setActive (active);
+    }
+
     if (audioProcessor.patternWasUpdated.exchange(false))
         refreshUiFromProcessor();
 
@@ -730,27 +749,7 @@ void Simple303AudioProcessorEditor::paint(juce::Graphics& g)
     g.drawText("ACC", lx, accentY, 52, 20, juce::Justification::centredRight);
     g.drawText("SLIDE", lx, slideY, 52, 20, juce::Justification::centredRight);
 
-    int curStep = audioProcessor.currentStepIndex.load();
-    bool playing = audioProcessor.isPlaying.load();
-    int playBank = audioProcessor.currentPlayPatternIndex.load();
-    int playPage = curStep / 16;
-    int playStepInPage = curStep % 16;
-
-    if (playing && playBank == currentEditPattern && playPage == currentViewPage)
-    {
-        int colX = seqX + playStepInPage * seqColW;
-        g.setColour(customLookAndFeel.playheadColour.withAlpha(0.10f));
-        g.fillRoundedRectangle((float)colX, (float)seqPitchY, (float)seqColW, (float)(slideY + 43 - seqPitchY), 4.0f);
-        g.setColour(customLookAndFeel.playheadColour.withAlpha(0.45f));
-        g.drawRoundedRectangle((float)colX, (float)seqPitchY, (float)seqColW, (float)(slideY + 43 - seqPitchY), 4.0f, 1.0f);
-
-        float dotX = colX + seqColW * 0.5f;
-        float dotY = (float)seqPitchY - 9.0f;
-        g.setColour(customLookAndFeel.playheadColour.withAlpha(0.6f));
-        g.fillEllipse(dotX - 4.5f, dotY - 4.5f, 9.0f, 9.0f);
-        g.setColour(juce::Colours::white);
-        g.fillEllipse(dotX - 2.0f, dotY - 2.0f, 4.0f, 4.0f);
-    }
+    // (playhead now drawn by StepLedStrip component)
 }
 
 void Simple303AudioProcessorEditor::resized()
@@ -781,6 +780,7 @@ void Simple303AudioProcessorEditor::resized()
 
     // Visibility
     tuningKnob.setVisible(isSynth);
+    stepLeds.setVisible(isSynth);
     waveKnob.setVisible(isSynth);
     cutoffKnob.setVisible(isSynth);
     resonanceKnob.setVisible(isSynth);
@@ -870,7 +870,7 @@ void Simple303AudioProcessorEditor::resized()
         int x = synthPanel.getX() + ca.getX();
         int y = synthPanel.getY() + ca.getY();
         std::vector<int> heights = { 25, S116::layout::knobCellHeight(76,false), 25, S116::layout::knobCellHeight(52,false), 25,
-                                     S116::layout::knobCellHeight(42,false), 43, 43, 43, 43 };
+                                     14, S116::layout::knobCellHeight(42,false), 43, 43, 43, 43 };
         auto ys = S116::layout::distribute((int)ca.getHeight(), heights, 10);
 
         // Subheading main
@@ -901,20 +901,26 @@ void Simple303AudioProcessorEditor::resized()
         auto& sh3 = decorSet.sub(content, "seq", "SEQUENCER");
         sh3.setBounds(x, y + ys[4], (int)ca.getWidth(), 19);
 
-        int pitchY = y + ys[5];
+        int stripY = y + ys[5];
+        stepLeds.setBounds(x, stripY, (int)ca.getWidth(), 14);
+        std::vector<int> centres;
         int seqColW = (int)ca.getWidth() / 16;
+        for (int i = 0; i < 16; ++i) centres.push_back(x + i * seqColW + seqColW / 2);
+        stepLeds.setColumns(centres, 28);
+
+        int pitchY = y + ys[6];
         seqX = x;
         seqPitchY = pitchY;
         seqColW = seqColW;
-        seqBottom = y + ys[8] + 43;
+        seqBottom = y + ys[9] + 43;
         for (int i = 0; i < 16; ++i)
         {
             int cx = x + i * seqColW;
             S116::layout::placeKnob(pitchKnobs[i], *captionFor[&pitchKnobs[i]], cx, pitchY, seqColW, 42, false);
             // buttons below pitch knob
-            int btnY1 = y + ys[6];
-            int btnY2 = y + ys[7];
-            int btnY3 = y + ys[8];
+            int btnY1 = y + ys[7];
+            int btnY2 = y + ys[8];
+            int btnY3 = y + ys[9];
             int btnX = cx + (seqColW - 34) / 2;
             S116::layout::placeButton(gateButtons[i], btnX, btnY1, 34);
             S116::layout::placeButton(accentButtons[i], btnX, btnY2, 34);
@@ -922,7 +928,7 @@ void Simple303AudioProcessorEditor::resized()
         }
 
         // Bottom bar row
-        int bottomY = y + ys[9];
+        int bottomY = y + ys[10];
         int bh = 34; // face height bounds handled by placeButton? buttons use placeButton for ledge
         // Use placeButton for buttons (face 34) but combos/dropdowns need setBounds
         S116::layout::placeButton(playStopButton, x, bottomY + 3, 66);
@@ -1178,8 +1184,9 @@ static int s116ImageChecksum (const juce::Image& img)
 {
     if (!img.isValid()) return 0;
     int sum = 0;
-    for (int y = 0; y < img.getHeight(); y += 4)
-        for (int x = 0; x < img.getWidth(); x += 4)
+    int step = (img.getWidth() * img.getHeight() < 100000) ? 1 : 4;
+    for (int y = 0; y < img.getHeight(); y += step)
+        for (int x = 0; x < img.getWidth(); x += step)
             sum += img.getPixelAt(x, y).getARGB();
     return sum;
 }
@@ -1353,6 +1360,106 @@ void Simple303AudioProcessorEditor::runSelfTest()
                 std::cerr << vnames[v] << "_" << cnames[c] << "=" << s116ImageChecksum(snap) << "\n";
             }
         }
+    }
+
+    // Step LED strip test
+    {
+        currentTab = TabView::Synth;
+        setViewPage(0);
+        resized();
+        playStopButton.setToggleState(true, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
+        // wait for playhead step 2
+        for (int i = 0; i < 200; ++i)
+        {
+            if (audioProcessor.currentStepIndex.load() % 16 == 2) break;
+            juce::Thread::sleep(20);
+        }
+        std::cerr << "dbg stepLed wait: isPlaying=" << (audioProcessor.isPlaying.load()?1:0)
+                  << " curStep=" << audioProcessor.currentStepIndex.load()
+                  << " viewPage=" << currentViewPage << "\n";
+        for (int _i=0;_i<20;++_i){ juce::Timer::callPendingTimersSynchronously(); juce::Thread::sleep(10); }
+        repaint();
+        juce::Thread::sleep(100);
+        int a1 = stepLeds.getActive();
+        stepLeds.repaint();
+        juce::Thread::sleep(50);
+        juce::Image h1 = content.createComponentSnapshot(stepLeds.getBounds());
+        int hash1 = s116ImageChecksum(h1);
+        std::cerr << "stepLed (1): active=" << a1 << " hash=" << hash1 << "\n";
+
+        juce::Thread::sleep(400);
+        for (int _i=0;_i<20;++_i){ juce::Timer::callPendingTimersSynchronously(); juce::Thread::sleep(10); }
+        repaint();
+        juce::Thread::sleep(100);
+        int a2 = stepLeds.getActive();
+        stepLeds.repaint();
+        juce::Thread::sleep(50);
+        juce::Image h2 = content.createComponentSnapshot(stepLeds.getBounds());
+        int hash2 = s116ImageChecksum(h2);
+        std::cerr << "stepLed (2): active=" << a2 << " hash=" << hash2 << "\n";
+        std::cerr << "stepLed changed: " << ((a1 != a2 && hash1 != hash2) ? "YES" : "NO") << "\n";
+
+        // stopped
+        playStopButton.setToggleState(false, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
+        for (int _i=0;_i<20;++_i){ juce::Timer::callPendingTimersSynchronously(); juce::Thread::sleep(10); }
+        repaint();
+        juce::Thread::sleep(50);
+        juce::Image hs = content.createComponentSnapshot(stepLeds.getBounds());
+        std::cerr << "stepLed stopped: active=" << stepLeds.getActive() << " hash=" << s116ImageChecksum(hs) << "\n";
+
+        // page switch
+        pageBtns[1].onClick();
+        for (int _i=0;_i<20;++_i){ juce::Timer::callPendingTimersSynchronously(); juce::Thread::sleep(10); }
+        repaint();
+        juce::Thread::sleep(50);
+        juce::Image hp = content.createComponentSnapshot(stepLeds.getBounds());
+        std::cerr << "stepLed pageSwitch: active=" << stepLeds.getActive() << " hash=" << s116ImageChecksum(hp) << "\n";
+        pageBtns[0].onClick();
+
+        // write playhead step 3 PNG
+        playStopButton.setToggleState(true, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
+        for (int i = 0; i < 200; ++i)
+        {
+            if (audioProcessor.currentStepIndex.load() % 16 == 3) break;
+            juce::Thread::sleep(20);
+        }
+        repaint();
+        juce::Thread::sleep(100);
+        S116::skin().setTheme(S116::ThemeId::GraphiteRed);
+        S116::skin().setLedColour(juce::Colour(0xffff2828));
+        silverLookAndFeel.applyTheme();
+        repaint();
+        juce::Thread::sleep(50);
+        juce::Image snap = content.createComponentSnapshot(content.getLocalBounds());
+        juce::File dir (juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("s116-snaps"));
+        dir.createDirectory();
+        juce::File f = dir.getChildFile("playhead_step3.png");
+        juce::FileOutputStream fos (f);
+        if (fos.openedOk()) { juce::PNGImageFormat png; png.writeImageToStream(snap, fos); fos.flush(); }
+        std::cerr << "wrote " << f.getFullPathName() << "\n";
+
+        // chassis/LED combos
+        const char* cnames[] = { "graphite", "silver" };
+        S116::ThemeId themes[] = { S116::ThemeId::GraphiteRed, S116::ThemeId::ClassicSilver };
+        juce::Colour leds[] = { juce::Colour(0xffff2828), juce::Colour(0xff00f5d4) };
+        for (int ci = 0; ci < 2; ++ci)
+        {
+            for (int li = 0; li < 2; ++li)
+            {
+                S116::skin().setTheme(themes[ci]);
+                S116::skin().setLedColour(leds[li]);
+                silverLookAndFeel.applyTheme();
+                repaint();
+                juce::Thread::sleep(50);
+                juce::Image s2 = content.createComponentSnapshot(stepLeds.getBounds());
+                std::cerr << "ledCombo " << cnames[ci] << "_" << li << " hash=" << s116ImageChecksum(s2) << "\n";
+            }
+        }
+        playStopButton.setToggleState(false, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
     }
 
     std::cerr << "=== end selfTest ===\n";
