@@ -831,6 +831,18 @@ void Simple303AudioProcessorEditor::resized()
     bool isSet   = (currentTab == TabView::Settings);
 
     // Visibility
+    playStopButton.setVisible(isSynth);
+    arpModeBox.setVisible(isSynth);
+    arpHoldBtn.setVisible(isSynth);
+    seqLengthBox.setVisible(isSynth);
+    chainButton.setVisible(isSynth);
+    followBtn.setVisible(isSynth);
+    randomButton.setVisible(isSynth);
+    randRootBox.setVisible(isSynth);
+    randScaleBox.setVisible(isSynth);
+    copyBtn.setVisible(isSynth);
+    pasteBtn.setVisible(isSynth);
+    for (int p = 0; p < 4; ++p) { pageBtns[p].setVisible(isSynth); bankBtns[p].setVisible(isSynth); }
     tuningKnob.setVisible(isSynth);
     stepLeds.setVisible(isSynth);
     for (auto& rl : rowLabels) if (rl) rl->setVisible(isSynth);
@@ -1042,18 +1054,18 @@ void Simple303AudioProcessorEditor::resized()
         int bh = 34; // face height bounds handled by placeButton? buttons use placeButton for ledge
         // Use placeButton for buttons (face 34) but combos/dropdowns need setBounds
         S116::layout::placeButton(playStopButton, x, bottomY + 3, 66);
-        arpModeBox.setBounds(x + 76, bottomY + 3, 112, S116::kSelectH);
+        arpModeBox.setBounds(x + 76, bottomY + 7, 112, S116::kSelectH);
         S116::layout::placeButton(arpHoldBtn, x + 192, bottomY + 3, 58);
         for (int p = 0; p < 4; ++p)
             S116::layout::placeButton(pageBtns[p], x + 320 + p * 32, bottomY + 3, 23);
-        seqLengthBox.setBounds(x + 500, bottomY + 3, 108, S116::kSelectH);
+        seqLengthBox.setBounds(x + 500, bottomY + 7, 108, S116::kSelectH);
         for (int b = 0; b < 4; ++b)
             S116::layout::placeButton(bankBtns[b], x + 616 + b * 32, bottomY + 3, 23);
         S116::layout::placeButton(chainButton, x + 800, bottomY + 3, 60);
         S116::layout::placeButton(followBtn, x + 866, bottomY + 3, 72);
         S116::layout::placeButton(randomButton, x + 946, bottomY + 3, 96);
-        randRootBox.setBounds(x + 1050, bottomY + 3, 58, S116::kSelectH);
-        randScaleBox.setBounds(x + 1112, bottomY + 3, 132, S116::kSelectH);
+        randRootBox.setBounds(x + 1050, bottomY + 7, 58, S116::kSelectH);
+        randScaleBox.setBounds(x + 1112, bottomY + 7, 132, S116::kSelectH);
         S116::layout::placeButton(copyBtn, x + 1300, bottomY + 3, 48);
         S116::layout::placeButton(pasteBtn, x + 1354, bottomY + 3, 60);
     }
