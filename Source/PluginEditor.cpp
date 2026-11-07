@@ -15,12 +15,61 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
 {
     setLookAndFeel(&silverLookAndFeel);
 
+    chassisBackground.setName("chassisBackground");
+    headerBar.setName("headerBar");
+    synthPanel.setName("synthPanel");
+    fxPanel.setName("fxPanel");
+    settingsPanel.setName("settingsPanel");
+
     content.addAndMakeVisible(chassisBackground);
     content.addAndMakeVisible(headerBar);
     headerBar.setLogo("S", "-", "303");
     content.addAndMakeVisible(synthPanel);
     content.addAndMakeVisible(fxPanel);
     content.addAndMakeVisible(settingsPanel);
+
+    // Caption labels for knobs
+    auto addCaption = [this](juce::Slider& s, const juce::String& text, bool hidden = false) {
+        auto lbl = std::make_unique<juce::Label>();
+        lbl->setText(text, juce::dontSendNotification);
+        lbl->setName(text);
+        if (hidden) lbl->setVisible(false);
+        content.addAndMakeVisible(*lbl);
+        captionLabels.push_back(std::move(lbl));
+        captionFor[&s] = captionLabels.back().get();
+    };
+
+    addCaption(tuningKnob, "TUNING");
+    addCaption(waveKnob, "WAVE");
+    addCaption(cutoffKnob, "CUTOFF");
+    addCaption(resonanceKnob, "RESO");
+    addCaption(envModKnob, "ENV MOD");
+    addCaption(decayKnob, "DECAY");
+    addCaption(accentKnob, "ACCENT");
+    addCaption(driveKnob, "DRIVE");
+    addCaption(volumeKnob, "VOLUME");
+    addCaption(tempoKnob, "TEMPO");
+    addCaption(trackKnob, "TRACK");
+    addCaption(fmKnob, "FM");
+    addCaption(accDecayKnob, "ACC DECAY");
+    addCaption(slideTimeKnob, "SLIDE T");
+
+    addCaption(ds1DistKnob, "DIST");
+    addCaption(ds1ToneKnob, "TONE");
+    addCaption(ds1LevelKnob, "LEVEL");
+    addCaption(ds1MixKnob, "MIX");
+    addCaption(dlyFdbkKnob, "FEEDBACK");
+    addCaption(dlyMixKnob, "MIX");
+    addCaption(revSizeKnob, "SIZE");
+    addCaption(revDecayKnob, "DECAY");
+    addCaption(revPreDlyKnob, "PRE-DELAY");
+    addCaption(revHpfKnob, "HPF");
+    addCaption(revLpfKnob, "LPF");
+    addCaption(revMixKnob, "MIX");
+
+    for (int i = 0; i < 16; ++i)
+        addCaption(pitchKnobs[i], "", true);
+
 
     S116::skin().setTypefaces(
         juce::Typeface::createSystemTypefaceFor(BinaryData::BarlowCondensedBold_ttf, BinaryData::BarlowCondensedBold_ttfSize),
@@ -459,6 +508,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     setViewPage(0);
     updateThemeColors();
 
+    content.setName("content");
     addAndMakeVisible(content);
     content.setSize(1920, 884);
     setResizable(true, true);
@@ -467,6 +517,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
 #if JUCE_DEBUG
     resized();
     dumpControls();
+    auditLayout();
 #endif
     startTimerHz(30);
 }
@@ -634,16 +685,16 @@ void Simple303AudioProcessorEditor::resized()
     fxPanel.setVisible(currentTab == TabView::FxRack);
     settingsPanel.setVisible(currentTab == TabView::Settings);
 
-    // Header Tab Buttons
-    synthTabBtn.setBounds(getWidth() - 245, 7, 75, 28);
-    fxTabBtn.setBounds(getWidth() - 165, 7, 75, 28);
-    settingsTabBtn.setBounds(getWidth() - 85, 7, 75, 28);
+    // Header Tab Buttons (design coords, right side of header bar)
+    S116::layout::placeButton(synthTabBtn, 1640, 19, 75);
+    S116::layout::placeButton(fxTabBtn, 1723, 19, 75);
+    S116::layout::placeButton(settingsTabBtn, 1806, 19, 75);
 
     bool isSynth = (currentTab == TabView::Synth);
     bool isFx    = (currentTab == TabView::FxRack);
     bool isSet   = (currentTab == TabView::Settings);
 
-    // Synth Controls Visibility
+    // Visibility
     tuningKnob.setVisible(isSynth);
     waveKnob.setVisible(isSynth);
     cutoffKnob.setVisible(isSynth);
@@ -658,26 +709,17 @@ void Simple303AudioProcessorEditor::resized()
     fmKnob.setVisible(isSynth);
     accDecayKnob.setVisible(isSynth);
     slideTimeKnob.setVisible(isSynth);
+    for (int i = 0; i < 16; ++i) { pitchKnobs[i].setVisible(isSynth); gateButtons[i].setVisible(isSynth); accentButtons[i].setVisible(isSynth); slideButtons[i].setVisible(isSynth); }
+    for (int i = 0; i < 16; ++i) { captionFor[&pitchKnobs[i]]->setVisible(false); }
 
-    for (int i = 0; i < 16; ++i)
-    {
-        pitchKnobs[i].setVisible(isSynth);
-        gateButtons[i].setVisible(isSynth);
-        accentButtons[i].setVisible(isSynth);
-        slideButtons[i].setVisible(isSynth);
-    }
-
-    // FX Controls Visibility
     ds1DistKnob.setVisible(isFx);
     ds1ToneKnob.setVisible(isFx);
     ds1LevelKnob.setVisible(isFx);
     ds1MixKnob.setVisible(isFx);
-
     dlyTimeBox.setVisible(isFx);
     dlyFdbkKnob.setVisible(isFx);
     dlyMixKnob.setVisible(isFx);
     dlyPingPongToggle.setVisible(isFx);
-
     revSizeKnob.setVisible(isFx);
     revDecayKnob.setVisible(isFx);
     revPreDlyKnob.setVisible(isFx);
@@ -685,116 +727,129 @@ void Simple303AudioProcessorEditor::resized()
     revLpfKnob.setVisible(isFx);
     revMixKnob.setVisible(isFx);
 
-    // Settings Controls Visibility
     themeSelector.setVisible(isSet);
     savePresetBtn.setVisible(isSet);
     loadPresetBtn.setVisible(isSet);
 
+    // Caption visibility follows knob
+    for (auto& kv : captionFor)
+        kv.second->setVisible(kv.first->isVisible());
+
     if (isSet)
     {
-        themeSelector.setBounds(60, 130, 240, 28);
-        savePresetBtn.setBounds(60, 235, 160, 32);
-        loadPresetBtn.setBounds(230, 235, 160, 32);
+        themeSelector.setBounds(60 + 36, 100 + 46 + 30, 240, 28); // placeholder in settings panel
+        // Actually place inside settings panel content
+        auto ca = settingsPanel.getContentArea();
+        int sx = settingsPanel.getX() + ca.getX();
+        int sy = settingsPanel.getY() + ca.getY();
+        themeSelector.setBounds(sx, sy + 30, 240, 28);
+        savePresetBtn.setBounds(sx, sy + 100, 160, 32);
+        loadPresetBtn.setBounds(sx + 170, sy + 100, 160, 32);
     }
     else if (isFx)
     {
-        ds1DistKnob.setBounds(50, 140, 60, 80);
-        ds1ToneKnob.setBounds(125, 140, 60, 80);
-        ds1LevelKnob.setBounds(200, 140, 60, 80);
-        ds1MixKnob.setBounds(270, 140, 60, 80);
+        auto ca = fxPanel.getContentArea();
+        int x = fxPanel.getX() + ca.getX();
+        int y = fxPanel.getY() + ca.getY();
+        // Distortion row
+        int knobY = y + 20;
+        S116::layout::placeKnob(ds1DistKnob, *captionFor[&ds1DistKnob], x, knobY, 80, 52, false);
+        S116::layout::placeKnob(ds1ToneKnob, *captionFor[&ds1ToneKnob], x + 90, knobY, 80, 52, false);
+        S116::layout::placeKnob(ds1LevelKnob, *captionFor[&ds1LevelKnob], x + 180, knobY, 80, 52, false);
+        S116::layout::placeKnob(ds1MixKnob, *captionFor[&ds1MixKnob], x + 270, knobY, 80, 52, false);
 
-        dlyTimeBox.setBounds(390, 155, 80, 28);
-        dlyFdbkKnob.setBounds(500, 140, 65, 80);
-        dlyMixKnob.setBounds(590, 140, 65, 80);
-        dlyPingPongToggle.setBounds(465, 260, 110, 30);
+        // Delay
+        int dx = x + 400;
+        juce::Label* dlyLabel = nullptr; // use field label? reuse themeSelector? no
+        // create a temporary label for TIME? We'll skip label (drawn caption not needed)
+        dlyTimeBox.setBounds(dx, knobY + 6, 120, S116::kSelectH);
+        S116::layout::placeKnob(dlyFdbkKnob, *captionFor[&dlyFdbkKnob], dx + 140, knobY, 80, 52, false);
+        S116::layout::placeKnob(dlyMixKnob, *captionFor[&dlyMixKnob], dx + 230, knobY, 80, 52, false);
+        S116::layout::placeButton(dlyPingPongToggle, dx + 320, knobY + 20, 110);
 
-        revSizeKnob.setBounds(720, 140, 60, 80);
-        revDecayKnob.setBounds(790, 140, 60, 80);
-        revPreDlyKnob.setBounds(860, 140, 60, 80);
-        revMixKnob.setBounds(940, 140, 60, 80);
-
-        revHpfKnob.setBounds(760, 260, 60, 80);
-        revLpfKnob.setBounds(890, 260, 60, 80);
+        // Reverb
+        int rx = x + 720;
+        int rky = knobY;
+        S116::layout::placeKnob(revSizeKnob, *captionFor[&revSizeKnob], rx, rky, 80, 52, false);
+        S116::layout::placeKnob(revDecayKnob, *captionFor[&revDecayKnob], rx + 90, rky, 80, 52, false);
+        S116::layout::placeKnob(revPreDlyKnob, *captionFor[&revPreDlyKnob], rx + 180, rky, 80, 52, false);
+        S116::layout::placeKnob(revMixKnob, *captionFor[&revMixKnob], rx + 270, rky, 80, 52, false);
+        S116::layout::placeKnob(revHpfKnob, *captionFor[&revHpfKnob], rx + 60, rky + 120, 80, 52, false);
+        S116::layout::placeKnob(revLpfKnob, *captionFor[&revLpfKnob], rx + 150, rky + 120, 80, 52, false);
     }
     else if (isSynth)
     {
-        int knobY = 60;
-        int knobSize = 54;
-        int spacing = 58;
+        auto ca = synthPanel.getContentArea();
+        int x = synthPanel.getX() + ca.getX();
+        int y = synthPanel.getY() + ca.getY();
+        std::vector<int> heights = { 25, S116::layout::knobCellHeight(76,false), 25, S116::layout::knobCellHeight(52,false), 25,
+                                     S116::layout::knobCellHeight(42,false), 43, 43, 43, 43 };
+        auto ys = S116::layout::distribute((int)ca.getHeight(), heights, 10);
 
-        tuningKnob.setBounds(20, knobY, knobSize, knobSize + 20);
-        waveKnob.setBounds(20 + spacing, knobY, knobSize, knobSize + 20);
-        cutoffKnob.setBounds(20 + spacing * 2, knobY, knobSize, knobSize + 20);
-        resonanceKnob.setBounds(20 + spacing * 3, knobY, knobSize, knobSize + 20);
-        envModKnob.setBounds(20 + spacing * 4, knobY, knobSize, knobSize + 20);
-        decayKnob.setBounds(20 + spacing * 5, knobY, knobSize, knobSize + 20);
-        accentKnob.setBounds(20 + spacing * 6, knobY, knobSize, knobSize + 20);
-        driveKnob.setBounds(20 + spacing * 7, knobY, knobSize, knobSize + 20);
-        volumeKnob.setBounds(20 + spacing * 8, knobY, knobSize, knobSize + 20);
-        tempoKnob.setBounds(20 + spacing * 9, knobY, knobSize, knobSize + 20);
+        // Subheading main
+        auto& sh1 = decorSet.sub(content, "main", "SYNTHESIZER");
+        sh1.setBounds(x, y + ys[0], (int)ca.getWidth(), 19);
 
-        trackKnob.setBounds(640, knobY, knobSize, knobSize + 20);
-        fmKnob.setBounds(640 + spacing, knobY, knobSize, knobSize + 20);
-        accDecayKnob.setBounds(640 + spacing * 2, knobY, knobSize, knobSize + 20);
-        slideTimeKnob.setBounds(640 + spacing * 3, knobY, knobSize, knobSize + 20);
+        // Main knobs row (10)
+        int mainY = y + ys[1];
+        int colW = (int)ca.getWidth() / 10;
+        juce::Slider* mainKnobs[10] = { &tuningKnob, &waveKnob, &cutoffKnob, &resonanceKnob, &envModKnob, &decayKnob, &accentKnob, &driveKnob, &volumeKnob, &tempoKnob };
+        for (int i = 0; i < 10; ++i)
+        {
+            int body = (i == 2 || i == 8) ? 76 : 52; // cutoff, volume Big
+            S116::layout::placeKnob(*mainKnobs[i], *captionFor[mainKnobs[i]], x + i * colW, mainY, colW, body, false);
+        }
 
-        int startX = 72;
-        int colWidth = 54;
-        int gap = 5;
-         int btnW = 34;
-         int btnH = 34;
-        int btnOffsetX = (colWidth - btnW) / 2;
+        // Devil fish subheading
+        auto& sh2 = decorSet.sub(content, "devil", "DEVIL FISH");
+        sh2.setBounds(x, y + ys[2], (int)ca.getWidth(), 19);
 
+        int devilY = y + ys[3];
+        juce::Slider* devilKnobs[4] = { &trackKnob, &fmKnob, &accDecayKnob, &slideTimeKnob };
+        int dcolW = (int)ca.getWidth() / 4;
+        for (int i = 0; i < 4; ++i)
+            S116::layout::placeKnob(*devilKnobs[i], *captionFor[devilKnobs[i]], x + i * dcolW, devilY, dcolW, 52, false);
+
+        // Sequencer subheading
+        auto& sh3 = decorSet.sub(content, "seq", "SEQUENCER");
+        sh3.setBounds(x, y + ys[4], (int)ca.getWidth(), 19);
+
+        int pitchY = y + ys[5];
+        int seqColW = (int)ca.getWidth() / 16;
         for (int i = 0; i < 16; ++i)
         {
-            int x = startX + i * (colWidth + gap);
-            pitchKnobs[i].setBounds(x, 175, colWidth, 70);
-            gateButtons[i].setBounds(x + btnOffsetX, 260, btnW, btnH);
-            accentButtons[i].setBounds(x + btnOffsetX, 308, btnW, btnH);
-            slideButtons[i].setBounds(x + btnOffsetX, 356, btnW, btnH);
+            int cx = x + i * seqColW;
+            S116::layout::placeKnob(pitchKnobs[i], *captionFor[&pitchKnobs[i]], cx, pitchY, seqColW, 42, false);
+            // buttons below pitch knob
+            int btnY1 = y + ys[6];
+            int btnY2 = y + ys[7];
+            int btnY3 = y + ys[8];
+            int btnX = cx + (seqColW - 34) / 2;
+            S116::layout::placeButton(gateButtons[i], btnX, btnY1, 34);
+            S116::layout::placeButton(accentButtons[i], btnX, btnY2, 34);
+            S116::layout::placeButton(slideButtons[i], btnX, btnY3, 34);
         }
+
+        // Bottom bar row
+        int bottomY = y + ys[9];
+        int bh = 34; // face height bounds handled by placeButton? buttons use placeButton for ledge
+        // Use placeButton for buttons (face 34) but combos/dropdowns need setBounds
+        S116::layout::placeButton(playStopButton, x, bottomY + 3, 66);
+        arpModeBox.setBounds(x + 76, bottomY + 3, 84, S116::kSelectH);
+        S116::layout::placeButton(arpHoldBtn, x + 164, bottomY + 3, 58);
+        for (int p = 0; p < 4; ++p)
+            S116::layout::placeButton(pageBtns[p], x + 232 + p * 32, bottomY + 3, 23);
+        seqLengthBox.setBounds(x + 365, bottomY + 3, 80, S116::kSelectH);
+        for (int b = 0; b < 4; ++b)
+            S116::layout::placeButton(bankBtns[b], x + 453 + b * 32, bottomY + 3, 23);
+        S116::layout::placeButton(chainButton, x + 586, bottomY + 3, 48);
+        S116::layout::placeButton(followBtn, x + 648, bottomY + 3, 54);
+        S116::layout::placeButton(randomButton, x + 716, bottomY + 3, 84);
+        randRootBox.setBounds(x + 814, bottomY + 3, 58, S116::kSelectH);
+        randScaleBox.setBounds(x + 880, bottomY + 3, 120, S116::kSelectH);
+        S116::layout::placeButton(copyBtn, x + 1008, bottomY + 3, 44);
+        S116::layout::placeButton(pasteBtn, x + 1066, bottomY + 3, 44);
     }
-
-    // --- REORGANIZED BOTTOM BAR ---
-    int by = 422;
-    int bh = 28;
-
-    // 1. RUN / STOP Button
-    playStopButton.setBounds(15, by, 66, bh);
-
-    // 2. ARP SECTION (Mode Box + Expanded Tactile Hold Button)
-    arpModeBox.setBounds(86, by, 84, bh);
-    arpHoldBtn.setBounds(175, by, 58, bh);
-
-    // 3. SEQUENCER PAGE BUTTONS (1, 2, 3, 4)
-    for (int p = 0; p < 4; ++p)
-        pageBtns[p].setBounds(238 + p * 25, by, 23, bh);
-
-    // 4. STEP LENGTH DROPDOWN
-    seqLengthBox.setBounds(340, by, 76, bh);
-
-    // 5. PATTERN BANKS (A, B, C, D)
-    for (int b = 0; b < 4; ++b)
-        bankBtns[b].setBounds(421 + b * 25, by, 23, bh);
-
-    // 6. CHAIN BUTTON
-    chainButton.setBounds(524, by, 48, bh);
-
-    // 7. FOLLOW BUTTON
-    followBtn.setBounds(576, by, 54, bh);
-
-    // 8. RANDOMIZE BUTTON
-    randomButton.setBounds(634, by, 84, bh);
-
-    // 9. ROOT NOTE DROPDOWN (Expanded to 58px for "C#", "F#", etc.)
-    randRootBox.setBounds(722, by, 58, bh);
-
-    // 10. SCALE DROPDOWN
-    randScaleBox.setBounds(784, by, 118, bh);
-
-    // 11. COPY & PASTE
-    copyBtn.setBounds(908, by, 44, bh);
-    pasteBtn.setBounds(956, by, 44, bh);
 }
 
 #if JUCE_DEBUG
@@ -838,5 +893,57 @@ void Simple303AudioProcessorEditor::dumpControls()
     };
     visit(*this, juce::Point<int>(0, 0));
     std::cerr << "=== end dumpControls ===\n";
+}
+#endif
+
+#if JUCE_DEBUG
+void Simple303AudioProcessorEditor::auditLayout()
+{
+    std::cerr << "=== auditLayout ===\n";
+    // collect all descendants
+    struct Info { juce::Component* c; juce::Component* parent; juce::Rectangle<int> b; };
+    std::vector<Info> comps;
+    std::function<void(juce::Component&, juce::Component&)> collect = [&](juce::Component& parent, juce::Component& root) {
+        for (int i = 0; i < parent.getNumChildComponents(); ++i)
+        {
+            auto* c = parent.getChildComponent(i);
+            if (!c || !c->isVisible()) continue;
+            comps.push_back({ c, &parent, c->getBounds() });
+            collect(*c, root);
+        }
+    };
+    collect(*this, *this);
+
+    auto isBackdrop = [](const juce::String& n) {
+        return n == "content" || n == "chassisBackground" || n == "headerBar" || n == "synthPanel" || n == "fxPanel" || n == "settingsPanel";
+    };
+
+    // out of parent
+    for (auto& info : comps)
+    {
+        if (info.parent == this) continue; // top-level content
+        auto pb = info.parent->getLocalBounds();
+        if (info.b.getX() < 0 || info.b.getY() < 0 ||
+            info.b.getRight() > pb.getWidth() || info.b.getBottom() > pb.getHeight())
+        {
+            std::cerr << "OUT OF PARENT: " << info.c->getName() << " | " << info.b.toString() << " parent=" << info.parent->getName() << " " << pb.toString() << "\n";
+        }
+    }
+
+    // sibling overlaps
+    for (size_t i = 0; i < comps.size(); ++i)
+    {
+        for (size_t j = i + 1; j < comps.size(); ++j)
+        {
+            if (comps[i].parent != comps[j].parent) continue;
+            if (!comps[i].b.intersects(comps[j].b)) continue;
+            if (isBackdrop(comps[i].c->getName()) || isBackdrop(comps[j].c->getName())) continue;
+            // parent-child skip already by same parent; but if one is child of other not siblings
+            std::cerr << "OVERLAP: " << comps[i].c->getName() << " & " << comps[j].c->getName()
+                      << " | " << comps[i].b.toString() << " vs " << comps[j].b.toString()
+                      << " parent=" << comps[i].parent->getName() << "\n";
+        }
+    }
+    std::cerr << "=== end auditLayout ===\n";
 }
 #endif

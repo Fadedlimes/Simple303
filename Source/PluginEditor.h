@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "S116Theme.h"
@@ -303,6 +304,10 @@ private:
     S116::SectionPanel fxPanel { "FX RACK" };
     S116::SectionPanel settingsPanel { "SETTINGS" };
 
+    std::vector<std::unique_ptr<juce::Label>> captionLabels;
+    std::map<juce::Slider*, juce::Label*> captionFor;
+    S116::layout::DecorSet decorSet;
+
     // Standard 303 & Devil Fish Knobs
     juce::Slider tuningKnob, waveKnob, cutoffKnob, resonanceKnob, envModKnob, decayKnob, accentKnob, driveKnob, volumeKnob, tempoKnob;
     juce::Slider trackKnob, fmKnob, accDecayKnob, slideTimeKnob;
@@ -359,6 +364,7 @@ private:
 
 #if JUCE_DEBUG
     void dumpControls();
+    void auditLayout();
 #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Simple303AudioProcessorEditor)
