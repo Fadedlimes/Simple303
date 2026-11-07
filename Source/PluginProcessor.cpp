@@ -27,6 +27,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Simple303AudioProcessor::cre
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("THEME", 1), "Theme", juce::StringArray { "Classic Red", "Acid Green", "Cyber Cyan", "Electric Violet", "Solar Amber", "Trans Pride" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("GUI_THEME", 1), "GUI Theme", juce::StringArray { "Graphite", "JP-8000 Blue", "Classic Silver", "SH-101 Red" }, 0,
         juce::AudioParameterChoiceAttributes().withAutomatable(false)));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("TEXT_SIZE", 1), "Text size", juce::StringArray { "Standard", "Large", "Extra large" }, 0,
+        juce::AudioParameterChoiceAttributes().withAutomatable(false)));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("RANDROOT", 1), "Random Root", juce::StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("RANDSCALE", 1), "Random Scale", juce::StringArray {
         "Minor Pentatonic", "Natural Minor", "Dorian", "Phrygian", "Acid Blues", "Major Pentatonic", "Major", "Chromatic"

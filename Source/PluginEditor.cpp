@@ -15,6 +15,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
 : AudioProcessorEditor(&p), audioProcessor(p)
 {
     setLookAndFeel(&silverLookAndFeel);
+    setSize(1480, 932);
 
     chassisBackground.setName("chassisBackground");
     headerBar.setName("headerBar");
@@ -75,7 +76,6 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     S116::skin().setTypefaces(
         juce::Typeface::createSystemTypefaceFor(BinaryData::BarlowCondensedBold_ttf, BinaryData::BarlowCondensedBold_ttfSize),
         juce::Typeface::createSystemTypefaceFor(BinaryData::ShareTechMonoRegular_ttf, BinaryData::ShareTechMonoRegular_ttfSize));
-    setSize(1060, 475);
 
     // Debug inventory: member names (generated mechanically from header)
     synthTabBtn.setName("synthTabBtn");
@@ -128,6 +128,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
 
     themeSelector.setName("themeSelector");
     chassisSelector.setName("chassisSelector");
+    textSizeSelector.setName("textSizeSelector");
+    textSizeLabel.setName("textSizeLabel");
     savePresetBtn.setName("savePresetBtn");
     loadPresetBtn.setName("loadPresetBtn");
 
@@ -442,6 +444,23 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     content.addChildComponent(chassisSelector);
     comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "GUI_THEME", chassisSelector));
 
+    textSizeSelector.addItem("Standard", 1);
+    textSizeSelector.addItem("Large", 2);
+    textSizeSelector.addItem("Extra large", 3);
+    textSizeSelector.onChange = [this]() {
+        float scales[] = { 1.0f, 1.15f, 1.30f };
+        int idx = textSizeSelector.getSelectedId() - 1;
+        if (idx < 0) idx = 0;
+        if (idx > 2) idx = 2;
+        S116::skin().setTextScale(scales[idx]);
+        silverLookAndFeel.applyTheme();
+        sendLookAndFeelChange();
+        resized();
+        repaint();
+    };
+    content.addChildComponent(textSizeSelector);
+    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "TEXT_SIZE", textSizeSelector));
+
     savePresetBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
     savePresetBtn.onClick = [this]()
     {
@@ -514,6 +533,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     randScaleBox.getProperties().set("paramID", "RANDSCALE");
     themeSelector.getProperties().set("paramID", "THEME");
     chassisSelector.getProperties().set("paramID", "GUI_THEME");
+    textSizeSelector.getProperties().set("paramID", "TEXT_SIZE");
+    textSizeLabel.getProperties().set("paramID", "TEXT_SIZE");
 
     setEditPattern(0);
     setViewPage(0);
@@ -532,12 +553,17 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
         content.addAndMakeVisible(*lbl);
         rowLabels.push_back(std::move(lbl));
     }
+    {
+        float scales[] = { 1.0f, 1.15f, 1.30f };
+        int idx = textSizeSelector.getSelectedId() - 1;
+        if (idx < 0) idx = 0; if (idx > 2) idx = 2;
+        S116::skin().setTextScale(scales[idx]);
+    }
     content.setName("content");
     addAndMakeVisible(content);
     resized();
-    content.setSize(1920, 884);
+    content.setSize(1480, 884);
     setResizable(true, true);
-    setResizeLimits(480, 221, 3840, 1768);
 
 #if JUCE_DEBUG
     resized();
@@ -753,7 +779,8 @@ void Simple303AudioProcessorEditor::paint(juce::Graphics& g)
 
 void Simple303AudioProcessorEditor::resized()
 {
-    constexpr int kCanvasW = 1920;
+    if (captionFor.empty()) return;
+    constexpr int kCanvasW = 1480;
     int sumH = 25 + S116::layout::knobCellHeight(76,false) + 25 + S116::layout::knobCellHeight(52,false) + 25 + 14
              + S116::layout::knobCellHeight(42,false) + 43 + 43 + 43 + 43;
     int contentH = sumH + 12 * 10;
@@ -764,14 +791,14 @@ void Simple303AudioProcessorEditor::resized()
     content.setTransform(juce::AffineTransform::scale((float) getWidth() / (float) kCanvasW));
 
     getConstrainer()->setFixedAspectRatio((double) kCanvasW / (double) canvasH);
-    setResizeLimits(kCanvasW / 4, canvasH / 4, kCanvasW * 2, canvasH * 2);
+    setResizeLimits(1220, (int) std::round(1220.0 * canvasH / kCanvasW), kCanvasW * 2, canvasH * 2);
 
     // S-116 scaffolding bounds (design px)
     chassisBackground.setBounds(0, 0, kCanvasW, canvasH);
-    headerBar.setBounds(36, 14, 1848, 72);
-    synthPanel.setBounds(36, 100, 1848, panelH);
-    fxPanel.setBounds(36, 100, 1848, panelH);
-    settingsPanel.setBounds(36, 100, 1848, panelH);
+    headerBar.setBounds(36, 14, 1408, 72);
+    synthPanel.setBounds(36, 100, 1408, panelH);
+    fxPanel.setBounds(36, 100, 1408, panelH);
+    settingsPanel.setBounds(36, 100, 1408, panelH);
 
     synthPanel.setVisible(currentTab == TabView::Synth);
     fxPanel.setVisible(currentTab == TabView::FxRack);
@@ -780,9 +807,9 @@ void Simple303AudioProcessorEditor::resized()
         if (kv.second) kv.second->setVisible(currentTab == TabView::Synth);
 
     // Header Tab Buttons (design coords, right side of header bar)
-    S116::layout::placeButton(synthTabBtn, 1640, 19, 75);
-    S116::layout::placeButton(fxTabBtn, 1723, 19, 75);
-    S116::layout::placeButton(settingsTabBtn, 1806, 19, 75);
+    S116::layout::placeButton(synthTabBtn, 1177, 19, 75);
+    S116::layout::placeButton(fxTabBtn, 1267, 19, 75);
+    S116::layout::placeButton(settingsTabBtn, 1357, 19, 84);
 
     bool isSynth = (currentTab == TabView::Synth);
     bool isFx    = (currentTab == TabView::FxRack);
@@ -806,7 +833,7 @@ void Simple303AudioProcessorEditor::resized()
     accDecayKnob.setVisible(isSynth);
     slideTimeKnob.setVisible(isSynth);
     for (int i = 0; i < 16; ++i) { pitchKnobs[i].setVisible(isSynth); gateButtons[i].setVisible(isSynth); accentButtons[i].setVisible(isSynth); slideButtons[i].setVisible(isSynth); }
-    for (int i = 0; i < 16; ++i) { captionFor[&pitchKnobs[i]]->setVisible(false); }
+    for (int i = 0; i < 16; ++i) { if (captionFor.count(&pitchKnobs[i])) captionFor[&pitchKnobs[i]]->setVisible(false); }
 
     ds1DistKnob.setVisible(isFx);
     ds1ToneKnob.setVisible(isFx);
@@ -825,6 +852,8 @@ void Simple303AudioProcessorEditor::resized()
 
     themeSelector.setVisible(isSet);
     chassisSelector.setVisible(isSet);
+    textSizeSelector.setVisible(isSet);
+    textSizeLabel.setVisible(isSet);
     savePresetBtn.setVisible(isSet);
     loadPresetBtn.setVisible(isSet);
 
@@ -839,10 +868,11 @@ void Simple303AudioProcessorEditor::resized()
         auto ca = settingsPanel.getContentArea();
         int sx = settingsPanel.getX() + ca.getX();
         int sy = settingsPanel.getY() + ca.getY();
-        chassisSelector.setBounds(sx, sy + 30, 240, 28);
-        themeSelector.setBounds(sx, sy + 70, 240, 28);
-        savePresetBtn.setBounds(sx, sy + 140, 160, 32);
-        loadPresetBtn.setBounds(sx + 170, sy + 140, 160, 32);
+        S116::layout::placeField(textSizeSelector, textSizeLabel, sx, sy + 30, 240);
+        chassisSelector.setBounds(sx, sy + 90, 240, 28);
+        themeSelector.setBounds(sx, sy + 130, 240, 28);
+        savePresetBtn.setBounds(sx, sy + 200, 160, 32);
+        loadPresetBtn.setBounds(sx + 170, sy + 200, 160, 32);
     }
     else if (isFx)
     {
@@ -851,7 +881,7 @@ void Simple303AudioProcessorEditor::resized()
         int y = fxPanel.getY() + ca.getY();
         // Distortion row
         int knobY = y + 20;
-        S116::layout::placeKnob(ds1DistKnob, *captionFor[&ds1DistKnob], x, knobY, 80, 52, false);
+        if (captionFor.count(&ds1DistKnob)) S116::layout::placeKnob(ds1DistKnob, *captionFor[&ds1DistKnob], x, knobY, 80, 52, false);
         S116::layout::placeKnob(ds1ToneKnob, *captionFor[&ds1ToneKnob], x + 90, knobY, 80, 52, false);
         S116::layout::placeKnob(ds1LevelKnob, *captionFor[&ds1LevelKnob], x + 180, knobY, 80, 52, false);
         S116::layout::placeKnob(ds1MixKnob, *captionFor[&ds1MixKnob], x + 270, knobY, 80, 52, false);
@@ -861,17 +891,17 @@ void Simple303AudioProcessorEditor::resized()
         juce::Label* dlyLabel = nullptr; // use field label? reuse themeSelector? no
         // create a temporary label for TIME? We'll skip label (drawn caption not needed)
         dlyTimeBox.setBounds(dx, knobY + 6, 120, S116::kSelectH);
-        S116::layout::placeKnob(dlyFdbkKnob, *captionFor[&dlyFdbkKnob], dx + 140, knobY, 80, 52, false);
-        S116::layout::placeKnob(dlyMixKnob, *captionFor[&dlyMixKnob], dx + 230, knobY, 80, 52, false);
+        S116::layout::placeKnob(dlyFdbkKnob, *captionFor[&dlyFdbkKnob], dx + 140, knobY, 104, 52, false);
+        S116::layout::placeKnob(dlyMixKnob, *captionFor[&dlyMixKnob], dx + 260, knobY, 80, 52, false);
         S116::layout::placeButton(dlyPingPongToggle, dx + 330, knobY + 240, 110);
 
         // Reverb
-        int rx = x + 720;
+        int rx = x + 760;
         int rky = knobY;
         S116::layout::placeKnob(revSizeKnob, *captionFor[&revSizeKnob], rx, rky, 80, 52, false);
         S116::layout::placeKnob(revDecayKnob, *captionFor[&revDecayKnob], rx + 90, rky, 80, 52, false);
-        S116::layout::placeKnob(revPreDlyKnob, *captionFor[&revPreDlyKnob], rx + 180, rky, 80, 52, false);
-        S116::layout::placeKnob(revMixKnob, *captionFor[&revMixKnob], rx + 270, rky, 80, 52, false);
+        S116::layout::placeKnob(revPreDlyKnob, *captionFor[&revPreDlyKnob], rx + 180, rky, 104, 52, false);
+        S116::layout::placeKnob(revMixKnob, *captionFor[&revMixKnob], rx + 300, rky, 80, 52, false);
         S116::layout::placeKnob(revHpfKnob, *captionFor[&revHpfKnob], rx + 60, rky + 120, 80, 52, false);
         S116::layout::placeKnob(revLpfKnob, *captionFor[&revLpfKnob], rx + 150, rky + 120, 80, 52, false);
     }
@@ -895,7 +925,7 @@ void Simple303AudioProcessorEditor::resized()
         for (int i = 0; i < 10; ++i)
         {
             int body = (i == 2 || i == 8) ? 76 : 52; // cutoff, volume Big
-            S116::layout::placeKnob(*mainKnobs[i], *captionFor[mainKnobs[i]], x + i * colW, mainY, colW, body, false);
+            if (captionFor.count(mainKnobs[i])) S116::layout::placeKnob(*mainKnobs[i], *captionFor[mainKnobs[i]], x + i * colW, mainY, colW, body, false);
         }
 
         // Devil fish subheading
@@ -906,16 +936,16 @@ void Simple303AudioProcessorEditor::resized()
         juce::Slider* devilKnobs[4] = { &trackKnob, &fmKnob, &accDecayKnob, &slideTimeKnob };
         int dcolW = (int)ca.getWidth() / 4;
         for (int i = 0; i < 4; ++i)
-            S116::layout::placeKnob(*devilKnobs[i], *captionFor[devilKnobs[i]], x + i * dcolW, devilY, dcolW, 52, false);
+            if (captionFor.count(devilKnobs[i])) S116::layout::placeKnob(*devilKnobs[i], *captionFor[devilKnobs[i]], x + i * dcolW, devilY, dcolW, 52, false);
 
         // Sequencer subheading
         auto& sh3 = decorSet.sub(content, "seq", "SEQUENCER");
         sh3.setBounds(x, y + ys[4], (int)ca.getWidth(), 19);
 
-        int stepStartX = x + 44;
+        int stepStartX = x + 56;
         int stripY = y + ys[5];
-        stepLeds.setBounds(stepStartX, stripY, (int)ca.getWidth() - 44, 14);
-        int seqColW = ((int)ca.getWidth() - 44) / 16;
+        stepLeds.setBounds(stepStartX, stripY, (int)ca.getWidth() - 56, 14);
+        int seqColW = ((int)ca.getWidth() - 56) / 16;
         std::vector<int> centres;
         for (int i = 0; i < 16; ++i) centres.push_back(stepStartX + i * seqColW + seqColW / 2);
         stepLeds.setColumns(centres, 28);
@@ -959,7 +989,7 @@ void Simple303AudioProcessorEditor::resized()
         for (int r = 0; r < 4; ++r)
         {
             S116::layout::styleCaption(*rowLabels[(size_t)r]);
-            rowLabels[(size_t)r]->setBounds(x, rowYs[r] + 4, 40, 16);
+            rowLabels[(size_t)r]->setBounds(x, rowYs[r] + 4, 56, 16);
             rowLabels[(size_t)r]->setVisible(currentTab == TabView::Synth);
         }
 
@@ -976,20 +1006,20 @@ void Simple303AudioProcessorEditor::resized()
         int bh = 34; // face height bounds handled by placeButton? buttons use placeButton for ledge
         // Use placeButton for buttons (face 34) but combos/dropdowns need setBounds
         S116::layout::placeButton(playStopButton, x, bottomY + 3, 66);
-        arpModeBox.setBounds(x + 76, bottomY + 3, 84, S116::kSelectH);
-        S116::layout::placeButton(arpHoldBtn, x + 164, bottomY + 3, 58);
+        arpModeBox.setBounds(x + 76, bottomY + 3, 112, S116::kSelectH);
+        S116::layout::placeButton(arpHoldBtn, x + 192, bottomY + 3, 58);
         for (int p = 0; p < 4; ++p)
-            S116::layout::placeButton(pageBtns[p], x + 232 + p * 32, bottomY + 3, 23);
-        seqLengthBox.setBounds(x + 365, bottomY + 3, 80, S116::kSelectH);
+            S116::layout::placeButton(pageBtns[p], x + 320 + p * 32, bottomY + 3, 23);
+        seqLengthBox.setBounds(x + 500, bottomY + 3, 108, S116::kSelectH);
         for (int b = 0; b < 4; ++b)
-            S116::layout::placeButton(bankBtns[b], x + 453 + b * 32, bottomY + 3, 23);
-        S116::layout::placeButton(chainButton, x + 586, bottomY + 3, 48);
-        S116::layout::placeButton(followBtn, x + 648, bottomY + 3, 54);
-        S116::layout::placeButton(randomButton, x + 716, bottomY + 3, 84);
-        randRootBox.setBounds(x + 814, bottomY + 3, 58, S116::kSelectH);
-        randScaleBox.setBounds(x + 880, bottomY + 3, 120, S116::kSelectH);
-        S116::layout::placeButton(copyBtn, x + 1008, bottomY + 3, 44);
-        S116::layout::placeButton(pasteBtn, x + 1066, bottomY + 3, 44);
+            S116::layout::placeButton(bankBtns[b], x + 616 + b * 32, bottomY + 3, 23);
+        S116::layout::placeButton(chainButton, x + 800, bottomY + 3, 60);
+        S116::layout::placeButton(followBtn, x + 866, bottomY + 3, 72);
+        S116::layout::placeButton(randomButton, x + 946, bottomY + 3, 96);
+        randRootBox.setBounds(x + 1050, bottomY + 3, 58, S116::kSelectH);
+        randScaleBox.setBounds(x + 1112, bottomY + 3, 100, S116::kSelectH);
+        S116::layout::placeButton(copyBtn, x + 1220, bottomY + 3, 48);
+        S116::layout::placeButton(pasteBtn, x + 1274, bottomY + 3, 66);
     }
 }
 
@@ -1420,7 +1450,7 @@ void Simple303AudioProcessorEditor::runSelfTest()
 
     // Canvas check
     {
-        constexpr int kCanvasW = 1920;
+        constexpr int kCanvasW = 1480;
         int sumH = 25 + S116::layout::knobCellHeight(76,false) + 25 + S116::layout::knobCellHeight(52,false) + 25 + 14
                  + S116::layout::knobCellHeight(42,false) + 43 + 43 + 43 + 43;
         int contentH = sumH + 12 * 10;
@@ -1437,8 +1467,8 @@ void Simple303AudioProcessorEditor::runSelfTest()
         std::cerr << "editor size=" << getWidth() << "x" << getHeight() << "\n";
         std::cerr << "fixedAspectRatio=" << ((double)kCanvasW/(double)canvasH) << " resizeLimits=" << (kCanvasW/4) << "," << (canvasH/4) << "," << (kCanvasW*2) << "," << (canvasH*2) << "\n";
 
-        int N = (int) std::round(1440.0 * canvasH / kCanvasW);
-        setSize(1440, N);
+        int N = (int) std::round(1480.0 * canvasH / kCanvasW);
+        setSize(1480, N);
         for (int i = 0; i < 20; ++i) { juce::Timer::callPendingTimersSynchronously(); juce::Thread::sleep(10); }
         repaint();
         juce::Thread::sleep(100);
@@ -1473,7 +1503,7 @@ void Simple303AudioProcessorEditor::runSelfTest()
             std::cerr << "  " << c->getName() << " | " << "Component" << " | " << c->getBounds().toString() << " | vis=" << (c->isVisible()?1:0) << "\n";
         }
         std::cerr << "descendants of content outside canvas or below lowest panel:\n";
-        constexpr int kCanvasW = 1920;
+        constexpr int kCanvasW = 1480;
         int sumH = 25 + S116::layout::knobCellHeight(76,false) + 25 + S116::layout::knobCellHeight(52,false) + 25 + 14
                  + S116::layout::knobCellHeight(42,false) + 43 + 43 + 43 + 43;
         int contentH = sumH + 12 * 10;
@@ -1493,6 +1523,60 @@ void Simple303AudioProcessorEditor::runSelfTest()
         };
         walk(content);
         std::cerr << "=== end strayAudit ===\n";
+    }
+
+    // Overflow audit at 3 text sizes x 3 views
+    {
+        float scales[] = { 1.0f, 1.15f, 1.30f };
+        const char* snames[] = { "Standard", "Large", "ExtraLarge" };
+        TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
+        const char* vnames[] = { "Synth", "FxRack", "Settings" };
+        for (int si = 0; si < 3; ++si)
+        {
+            S116::skin().setTextScale(scales[si]);
+            silverLookAndFeel.applyTheme();
+            for (int vi = 0; vi < 3; ++vi)
+            {
+                currentTab = views[vi];
+                resized();
+                juce::Thread::sleep(50);
+                std::cerr << "=== overflow " << snames[si] << " " << vnames[vi] << " ===\n";
+                auditOverflow();
+                std::cerr << "=== end overflow ===\n";
+            }
+        }
+        // reset to standard
+        S116::skin().setTextScale(1.0f);
+        silverLookAndFeel.applyTheme();
+    }
+
+    // Text-size snapshots (9)
+    {
+        float scales[] = { 1.0f, 1.15f, 1.30f };
+        const char* snames[] = { "Standard", "Large", "ExtraLarge" };
+        TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
+        const char* vnames[] = { "Synth", "Fx", "Settings" };
+        juce::File dir (juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("s116-snaps"));
+        dir.createDirectory();
+        for (int si = 0; si < 3; ++si)
+        {
+            S116::skin().setTextScale(scales[si]);
+            silverLookAndFeel.applyTheme();
+            for (int vi = 0; vi < 3; ++vi)
+            {
+                currentTab = views[vi];
+                resized();
+                repaint();
+                juce::Thread::sleep(50);
+                juce::Image snap = content.createComponentSnapshot(content.getLocalBounds());
+                juce::File f = dir.getChildFile(juce::String("text_") + vnames[vi] + "_" + snames[si] + ".png");
+                juce::FileOutputStream fos (f);
+                if (fos.openedOk()) { juce::PNGImageFormat png; png.writeImageToStream(snap, fos); fos.flush(); }
+                std::cerr << "wrote " << f.getFullPathName() << "\n";
+            }
+        }
+        S116::skin().setTextScale(1.0f);
+        silverLookAndFeel.applyTheme();
     }
 
     // Step LED strip test
@@ -1597,5 +1681,42 @@ void Simple303AudioProcessorEditor::runSelfTest()
 
     std::cerr << "=== end selfTest ===\n";
     juce::JUCEApplication::getInstance()->quit();
+}
+#endif
+
+#if JUCE_DEBUG
+void Simple303AudioProcessorEditor::auditOverflow()
+{
+    std::function<void(juce::Component&)> walk = [&](juce::Component& p) {
+        for (int i = 0; i < p.getNumChildComponents(); ++i)
+        {
+            auto* c = p.getChildComponent(i);
+            if (!c || !c->isVisible()) continue;
+            if (auto* b = dynamic_cast<juce::TextButton*>(c))
+            {
+                auto font = silverLookAndFeel.getTextButtonFont(*b, 0);
+                float tw = S116::textWidth(font, b->getButtonText());
+                int faceW = b->getWidth() - 6;
+                if (tw > faceW - 12)
+                    std::cerr << "OVERFLOW button " << b->getName() << " text=\"" << b->getButtonText() << "\" tw=" << (int)tw << " faceW=" << faceW << "\n";
+            }
+            else if (auto* l = dynamic_cast<juce::Label*>(c))
+            {
+                auto font = silverLookAndFeel.getLabelFont(*l);
+                float tw = S116::textWidth(font, l->getText());
+                if (tw > l->getWidth() - 12)
+                    std::cerr << "OVERFLOW label " << l->getName() << " text=\"" << l->getText() << "\" tw=" << (int)tw << " w=" << l->getWidth() << "\n";
+            }
+            else if (auto* cb = dynamic_cast<juce::ComboBox*>(c))
+            {
+                auto font = silverLookAndFeel.getComboBoxFont(*cb);
+                float tw = S116::textWidth(font, cb->getText());
+                if (tw > cb->getWidth() - 12)
+                    std::cerr << "OVERFLOW combo " << cb->getName() << " text=\"" << cb->getText() << "\" tw=" << (int)tw << " w=" << cb->getWidth() << "\n";
+            }
+            walk(*c);
+        }
+    };
+    walk(content);
 }
 #endif

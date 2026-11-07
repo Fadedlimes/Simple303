@@ -363,6 +363,8 @@ private:
     // Settings Components
     juce::ComboBox themeSelector;
     juce::ComboBox chassisSelector;
+    juce::ComboBox textSizeSelector;
+    juce::Label textSizeLabel;
     juce::TextButton savePresetBtn { "SAVE XML PRESET" };
     juce::TextButton loadPresetBtn { "LOAD XML PRESET" };
     std::unique_ptr<juce::FileChooser> fileChooser;
@@ -371,6 +373,7 @@ private:
     void dumpControls();
     void auditLayout();
     void auditParams();
+    void auditOverflow();
     void runSelfTest();
     void runSnapshots();
     void runContrastCheck();
