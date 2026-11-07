@@ -302,7 +302,9 @@ private:
     S116::ChassisBackground chassisBackground;
     S116::HeaderBar headerBar;
     S116::SectionPanel synthPanel { "SYNTHESIZER" };
-    S116::SectionPanel fxPanel { "FX RACK" };
+    S116::SectionPanel fxDistPanel { "DISTORTION" };
+    S116::SectionPanel fxDelayPanel { "DELAY" };
+    S116::SectionPanel fxReverbPanel { "REVERB" };
     S116::SectionPanel settingsPanel { "SETTINGS" };
     StepLedStrip stepLeds;
     std::vector<std::unique_ptr<juce::Label>> rowLabels;
@@ -365,6 +367,7 @@ private:
     juce::ComboBox chassisSelector;
     juce::ComboBox textSizeSelector;
     juce::Label textSizeLabel;
+    juce::Label dlyTimeLabel;
     juce::TextButton savePresetBtn { "SAVE XML PRESET" };
     juce::TextButton loadPresetBtn { "LOAD XML PRESET" };
     std::unique_ptr<juce::FileChooser> fileChooser;
