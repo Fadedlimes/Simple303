@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <iostream>
 
 static juce::String midiNoteToName(int note)
 {
@@ -13,6 +14,72 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
 {
     setLookAndFeel(&customLookAndFeel);
     setSize(1060, 475);
+
+    // Debug inventory: member names (generated mechanically from header)
+    synthTabBtn.setName("synthTabBtn");
+    fxTabBtn.setName("fxTabBtn");
+    settingsTabBtn.setName("settingsTabBtn");
+
+    tuningKnob.setName("tuningKnob");
+    waveKnob.setName("waveKnob");
+    cutoffKnob.setName("cutoffKnob");
+    resonanceKnob.setName("resonanceKnob");
+    envModKnob.setName("envModKnob");
+    decayKnob.setName("decayKnob");
+    accentKnob.setName("accentKnob");
+    driveKnob.setName("driveKnob");
+    volumeKnob.setName("volumeKnob");
+    tempoKnob.setName("tempoKnob");
+    trackKnob.setName("trackKnob");
+    fmKnob.setName("fmKnob");
+    accDecayKnob.setName("accDecayKnob");
+    slideTimeKnob.setName("slideTimeKnob");
+
+    ds1DistKnob.setName("ds1DistKnob");
+    ds1ToneKnob.setName("ds1ToneKnob");
+    ds1LevelKnob.setName("ds1LevelKnob");
+    ds1MixKnob.setName("ds1MixKnob");
+
+    dlyTimeBox.setName("dlyTimeBox");
+    dlyFdbkKnob.setName("dlyFdbkKnob");
+    dlyMixKnob.setName("dlyMixKnob");
+    dlyPingPongToggle.setName("dlyPingPongToggle");
+
+    revSizeKnob.setName("revSizeKnob");
+    revDecayKnob.setName("revDecayKnob");
+    revPreDlyKnob.setName("revPreDlyKnob");
+    revHpfKnob.setName("revHpfKnob");
+    revLpfKnob.setName("revLpfKnob");
+    revMixKnob.setName("revMixKnob");
+
+    playStopButton.setName("playStopButton");
+    arpModeBox.setName("arpModeBox");
+    arpHoldBtn.setName("arpHoldBtn");
+    seqLengthBox.setName("seqLengthBox");
+    chainButton.setName("chainButton");
+    followBtn.setName("followBtn");
+    randomButton.setName("randomButton");
+    randRootBox.setName("randRootBox");
+    randScaleBox.setName("randScaleBox");
+    copyBtn.setName("copyBtn");
+    pasteBtn.setName("pasteBtn");
+
+    themeSelector.setName("themeSelector");
+    savePresetBtn.setName("savePresetBtn");
+    loadPresetBtn.setName("loadPresetBtn");
+
+    for (int i = 0; i < 16; ++i)
+    {
+        pitchKnobs[i].setName("pitchKnobs[" + juce::String(i) + "]");
+        gateButtons[i].setName("gateButtons[" + juce::String(i) + "]");
+        accentButtons[i].setName("accentButtons[" + juce::String(i) + "]");
+        slideButtons[i].setName("slideButtons[" + juce::String(i) + "]");
+    }
+    for (int p = 0; p < 4; ++p)
+    {
+        pageBtns[p].setName("pageBtns[" + juce::String(p) + "]");
+        bankBtns[p].setName("bankBtns[" + juce::String(p) + "]");
+    }
 
     auto setupMainKnob = [this](juce::Slider& slider)
     {
@@ -334,9 +401,55 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     };
     addChildComponent(loadPresetBtn);
 
+    // Debug inventory: paramID properties
+    tuningKnob.getProperties().set("paramID", "TUNING");
+    waveKnob.getProperties().set("paramID", "WAVEFORM");
+    cutoffKnob.getProperties().set("paramID", "CUTOFF");
+    resonanceKnob.getProperties().set("paramID", "RESONANCE");
+    envModKnob.getProperties().set("paramID", "ENVMOD");
+    decayKnob.getProperties().set("paramID", "DECAY");
+    accentKnob.getProperties().set("paramID", "ACCENT");
+    driveKnob.getProperties().set("paramID", "DRIVE");
+    volumeKnob.getProperties().set("paramID", "VOLUME");
+    tempoKnob.getProperties().set("paramID", "TEMPO");
+    trackKnob.getProperties().set("paramID", "TRACKING");
+    fmKnob.getProperties().set("paramID", "FM");
+    accDecayKnob.getProperties().set("paramID", "ACCDECAY");
+    slideTimeKnob.getProperties().set("paramID", "SLIDETIME");
+
+    ds1DistKnob.getProperties().set("paramID", "DS1_DIST");
+    ds1ToneKnob.getProperties().set("paramID", "DS1_TONE");
+    ds1LevelKnob.getProperties().set("paramID", "DS1_LEVEL");
+    ds1MixKnob.getProperties().set("paramID", "DS1_MIX");
+
+    dlyTimeBox.getProperties().set("paramID", "DLY_TIME");
+    dlyFdbkKnob.getProperties().set("paramID", "DLY_FDBK");
+    dlyMixKnob.getProperties().set("paramID", "DLY_MIX");
+    // dlyPingPongToggle bound via ButtonAttachment DLY_PINGPONG
+    dlyPingPongToggle.getProperties().set("paramID", "DLY_PINGPONG");
+
+    revSizeKnob.getProperties().set("paramID", "REV_SIZE");
+    revDecayKnob.getProperties().set("paramID", "REV_DECAY");
+    revPreDlyKnob.getProperties().set("paramID", "REV_PREDLY");
+    revHpfKnob.getProperties().set("paramID", "REV_HPF");
+    revLpfKnob.getProperties().set("paramID", "REV_LPF");
+    revMixKnob.getProperties().set("paramID", "REV_MIX");
+
+    arpModeBox.getProperties().set("paramID", "ARPMODE");
+    arpHoldBtn.getProperties().set("paramID", "ARPHOLD");
+    seqLengthBox.getProperties().set("paramID", "SEQLEN");
+    randRootBox.getProperties().set("paramID", "RANDROOT");
+    randScaleBox.getProperties().set("paramID", "RANDSCALE");
+    themeSelector.getProperties().set("paramID", "THEME");
+
     setEditPattern(0);
     setViewPage(0);
     updateThemeColors();
+
+#if JUCE_DEBUG
+    resized();
+    dumpControls();
+#endif
     startTimerHz(30);
 }
 
@@ -866,3 +979,47 @@ void Simple303AudioProcessorEditor::resized()
     copyBtn.setBounds(908, by, 44, bh);
     pasteBtn.setBounds(956, by, 44, bh);
 }
+
+#if JUCE_DEBUG
+#include <functional>
+void Simple303AudioProcessorEditor::dumpControls()
+{
+    std::cerr << "=== dumpControls ===\n";
+    std::function<void(juce::Component&, juce::Point<int>)> visit = [&](juce::Component& parent, juce::Point<int> origin) {
+        for (int i = 0; i < parent.getNumChildComponents(); ++i)
+        {
+            auto* c = parent.getChildComponent(i);
+            if (c == nullptr || ! c->isVisible()) continue;
+            auto pos = origin + c->getPosition();
+            juce::String text;
+            if (auto* s = dynamic_cast<juce::Slider*>(c)) text = s->getTextFromValue(s->getValue());
+            else if (auto* b = dynamic_cast<juce::Button*>(c)) text = b->getButtonText();
+            else if (auto* cb = dynamic_cast<juce::ComboBox*>(c)) text = cb->getText();
+            else if (auto* l = dynamic_cast<juce::Label*>(c)) text = l->getText();
+
+            juce::String paramId = "-";
+            if (c->getProperties().contains("paramID"))
+            {
+                auto v = c->getProperties()["paramID"].toString();
+                if (v.isNotEmpty()) paramId = v;
+            }
+
+            juce::String extra;
+            if (auto* b = dynamic_cast<juce::Button*>(c)) extra = b->getToggleState() ? "toggled=1" : "toggled=0";
+
+            juce::String cls = "Component";
+            if (dynamic_cast<juce::Slider*>(c)) cls = "Slider";
+            else if (dynamic_cast<juce::TextButton*>(c)) cls = "TextButton";
+            else if (dynamic_cast<juce::ToggleButton*>(c)) cls = "ToggleButton";
+            else if (dynamic_cast<juce::ComboBox*>(c)) cls = "ComboBox";
+            else if (dynamic_cast<juce::Label*>(c)) cls = "Label";
+            std::cerr << c->getName() << " | " << cls << " | " << paramId << " | " << text << " | "
+                      << pos.x << "," << pos.y << "," << c->getWidth() << "," << c->getHeight() << " | " << extra << "\n";
+
+            visit(*c, pos);
+        }
+    };
+    visit(*this, juce::Point<int>(0, 0));
+    std::cerr << "=== end dumpControls ===\n";
+}
+#endif

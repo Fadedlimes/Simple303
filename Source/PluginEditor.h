@@ -343,5 +343,9 @@ private:
     juce::TextButton loadPresetBtn { "LOAD XML PRESET" };
     std::unique_ptr<juce::FileChooser> fileChooser;
 
+#if JUCE_DEBUG
+    void dumpControls();
+#endif
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Simple303AudioProcessorEditor)
 };
