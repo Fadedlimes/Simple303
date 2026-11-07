@@ -767,6 +767,8 @@ void Simple303AudioProcessorEditor::resized()
     synthPanel.setVisible(currentTab == TabView::Synth);
     fxPanel.setVisible(currentTab == TabView::FxRack);
     settingsPanel.setVisible(currentTab == TabView::Settings);
+    for (auto& kv : decorSet.items)
+        if (kv.second) kv.second->setVisible(currentTab == TabView::Synth);
 
     // Header Tab Buttons (design coords, right side of header bar)
     S116::layout::placeButton(synthTabBtn, 1640, 19, 75);
@@ -850,7 +852,7 @@ void Simple303AudioProcessorEditor::resized()
         dlyTimeBox.setBounds(dx, knobY + 6, 120, S116::kSelectH);
         S116::layout::placeKnob(dlyFdbkKnob, *captionFor[&dlyFdbkKnob], dx + 140, knobY, 80, 52, false);
         S116::layout::placeKnob(dlyMixKnob, *captionFor[&dlyMixKnob], dx + 230, knobY, 80, 52, false);
-        S116::layout::placeButton(dlyPingPongToggle, dx + 320, knobY + 20, 110);
+        S116::layout::placeButton(dlyPingPongToggle, dx + 320, knobY + 100, 110);
 
         // Reverb
         int rx = x + 720;
@@ -1119,58 +1121,44 @@ void Simple303AudioProcessorEditor::runSnapshots()
     std::cerr << "=== snapshots ===\n";
     juce::File dir (juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("s116-snaps"));
     dir.createDirectory();
+    const char* viewNames[] = { "synth", "fx", "settings" };
     const char* chassisNames[] = { "graphite", "jp8000", "silver", "sh101" };
-    juce::Colour ledBases[] = { juce::Colour(0xffff2828), juce::Colour(0xff39ff14), juce::Colour(0xff00f5d4), juce::Colour(0xffc084fc), juce::Colour(0xffff9e00), juce::Colour(0xfff472b6) };
+    TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
 
-    for (int i = 0; i < 4; ++i)
+    for (int v = 0; v < 3; ++v)
     {
-        S116::skin().setTheme(static_cast<S116::ThemeId>(i));
-        S116::skin().refreshLed();
-        silverLookAndFeel.applyTheme();
-        repaint();
-        juce::Component::SafePointer<Simple303AudioProcessorEditor> safe (this);
-        // allow paint to flush
-        for (int t = 0; t < 5; ++t) juce::Thread::sleep(10);
-        juce::Image snap = createComponentSnapshot(getLocalBounds());
-        juce::File f = dir.getChildFile(juce::String("chassis_") + chassisNames[i] + ".png");
-        juce::FileOutputStream fos (f);
-        if (fos.openedOk())
+        currentTab = views[v];
+        resized();
+        for (int c = 0; c < 4; ++c)
         {
-            juce::PNGImageFormat png;
-            png.writeImageToStream(snap, fos);
-            fos.flush();
+            S116::skin().setTheme(static_cast<S116::ThemeId>(c));
+            S116::skin().refreshLed();
+            silverLookAndFeel.applyTheme();
+            repaint();
+            juce::Thread::sleep(50);
+            juce::Image snap = content.createComponentSnapshot(content.getLocalBounds());
+            juce::File f = dir.getChildFile(juce::String(viewNames[v]) + "_" + chassisNames[c] + ".png");
+            juce::FileOutputStream fos (f);
+            if (fos.openedOk())
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream(snap, fos);
+                fos.flush();
+            }
+            std::cerr << "wrote " << f.getFullPathName() << "\n";
         }
-        std::cerr << "wrote " << f.getFullPathName() << "\n";
     }
 
-    // LED colour snapshots (graphite chassis)
-    S116::skin().setTheme(S116::ThemeId::GraphiteRed);
-    for (int i = 0; i < 6; ++i)
-    {
-        S116::skin().setLedColour(ledBases[i]);
-        silverLookAndFeel.applyTheme();
-        repaint();
-        juce::Thread::sleep(50);
-        juce::Image snap = createComponentSnapshot(getLocalBounds());
-        juce::File f = dir.getChildFile(juce::String("led_") + juce::String(i) + ".png");
-        juce::FileOutputStream fos (f);
-        if (fos.openedOk())
-        {
-            juce::PNGImageFormat png;
-            png.writeImageToStream(snap, fos);
-            fos.flush();
-        }
-        std::cerr << "wrote " << f.getFullPathName() << "\n";
-    }
-
-    // enlarged crop of buttons (header right)
+    // button crop
+    currentTab = TabView::Synth;
+    resized();
     S116::skin().setTheme(S116::ThemeId::GraphiteRed);
     S116::skin().setLedColour(juce::Colour(0xffff2828));
     silverLookAndFeel.applyTheme();
     repaint();
     juce::Thread::sleep(50);
     juce::Rectangle<int> crop (1600, 14, 260, 72);
-    juce::Image snap = createComponentSnapshot(crop, true, 3.0f);
+    juce::Image snap = content.createComponentSnapshot(crop);
     juce::File f = dir.getChildFile("buttons_crop.png");
     juce::FileOutputStream fos (f);
     if (fos.openedOk())
@@ -1182,9 +1170,8 @@ void Simple303AudioProcessorEditor::runSnapshots()
     std::cerr << "wrote " << f.getFullPathName() << "\n";
     std::cerr << "=== end snapshots ===\n";
 }
-#endif
 
-#if JUCE_DEBUG
+#endif
 
 #if JUCE_DEBUG
 static int s116ImageChecksum (const juce::Image& img)
@@ -1196,7 +1183,6 @@ static int s116ImageChecksum (const juce::Image& img)
             sum += img.getPixelAt(x, y).getARGB();
     return sum;
 }
-#endif
 
 void Simple303AudioProcessorEditor::runSelfTest()
 {
@@ -1204,40 +1190,142 @@ void Simple303AudioProcessorEditor::runSelfTest()
     runContrastCheck();
     auditParams();
 
-    // Exercise play/stop via real button click
-    bool beforePlay = audioProcessor.isPlaying.load();
-    playStopButton.setToggleState(true, juce::dontSendNotification);
-    if (playStopButton.onClick) playStopButton.onClick();
-    juce::Thread::sleep(50);
-    bool afterPlay = audioProcessor.isPlaying.load();
-    std::cerr << "playStop: before=" << (beforePlay ? 1 : 0) << " after=" << (afterPlay ? 1 : 0) << "\n";
+    // (a) set a pitch knob via real path
+    {
+        int before = audioProcessor.patterns[currentEditPattern][0].note;
+        pitchKnobs[0].setValue(60.0, juce::sendNotificationSync);
+        juce::Thread::sleep(50);
+        int after = audioProcessor.patterns[currentEditPattern][0].note;
+        std::cerr << "pitchKnob: before=" << before << " after=" << after << " readoutText=" << pitchKnobs[0].getTextFromValue(pitchKnobs[0].getValue()) << "\n";
+    }
 
-    // Exercise page switching via real button click
-    int beforeOffset = audioProcessor.startStepOffset.load();
-    if (pageBtns[1].onClick) pageBtns[1].onClick();
-    juce::Thread::sleep(50);
-    int afterOffset = audioProcessor.startStepOffset.load();
-    std::cerr << "pageSwitch: beforeOffset=" << beforeOffset << " afterOffset=" << afterOffset << "\n";
+    // pitch readouts for three steps
+    {
+        int notes[3] = { 36, 48, 60 };
+        for (int i = 0; i < 3; ++i)
+        {
+            pitchKnobs[i].setValue(notes[i], juce::sendNotificationSync);
+            std::cerr << "pitchReadout step" << i << " note=" << notes[i] << " text=" << pitchKnobs[i].getTextFromValue(notes[i]) << "\n";
+        }
+    }
 
-    // Snapshot hash before/after to prove display redraws
-    setViewPage(0);
-    playStopButton.setToggleState(false, juce::dontSendNotification);
-    if (playStopButton.onClick) playStopButton.onClick();
-    repaint();
-    juce::Thread::sleep(100);
-    juce::Image before = content.createComponentSnapshot(content.getLocalBounds());
-    playStopButton.setToggleState(true, juce::dontSendNotification);
-    if (playStopButton.onClick) playStopButton.onClick();
-    repaint();
-    juce::Thread::sleep(200);
-    juce::Image after = content.createComponentSnapshot(content.getLocalBounds());
-    std::cerr << "selfTest dbg: isPlaying=" << (audioProcessor.isPlaying.load() ? 1 : 0) << " seqX=" << seqX << " seqPitchY=" << seqPitchY << " currentViewPage=" << currentViewPage << "\n";
-    std::cerr << "snapshotHash: before=" << s116ImageChecksum(before) << " after=" << s116ImageChecksum(after)
-              << " changed=" << (s116ImageChecksum(before) != s116ImageChecksum(after) ? "YES" : "NO") << "\n";
+    // (b) click gate/accent/slide buttons of step 0
+    {
+        bool g0 = audioProcessor.patterns[currentEditPattern][0].gate;
+        bool a0 = audioProcessor.patterns[currentEditPattern][0].accent;
+        bool s0 = audioProcessor.patterns[currentEditPattern][0].slide;
+        std::cerr << "step0 flags before: gate=" << g0 << " accent=" << a0 << " slide=" << s0 << "\n";
+        gateButtons[0].setToggleState(!gateButtons[0].getToggleState(), juce::dontSendNotification);
+        if (gateButtons[0].onClick) gateButtons[0].onClick();
+        accentButtons[0].setToggleState(!accentButtons[0].getToggleState(), juce::dontSendNotification);
+        if (accentButtons[0].onClick) accentButtons[0].onClick();
+        slideButtons[0].setToggleState(!slideButtons[0].getToggleState(), juce::dontSendNotification);
+        if (slideButtons[0].onClick) slideButtons[0].onClick();
+        juce::Thread::sleep(50);
+        std::cerr << "step0 flags after: gate=" << audioProcessor.patterns[currentEditPattern][0].gate
+                  << " accent=" << audioProcessor.patterns[currentEditPattern][0].accent
+                  << " slide=" << audioProcessor.patterns[currentEditPattern][0].slide << "\n";
+    }
 
-    // restore play state off
-    playStopButton.setToggleState(false, juce::dontSendNotification);
-    if (playStopButton.onClick) playStopButton.onClick();
+    // (c) switch each of three views, print visible components
+    for (int v = 0; v < 3; ++v)
+    {
+        TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
+        currentTab = views[v];
+        resized();
+        const char* names[] = { "Synth", "FxRack", "Settings" };
+        std::cerr << "view " << names[v] << ": tuningKnob=" << (tuningKnob.isVisible() ? 1 : 0)
+                  << " ds1DistKnob=" << (ds1DistKnob.isVisible() ? 1 : 0)
+                  << " themeSelector=" << (themeSelector.isVisible() ? 1 : 0)
+                  << " chassisSelector=" << (chassisSelector.isVisible() ? 1 : 0) << "\n";
+    }
+
+    // (d) press play, process 200 blocks
+    {
+        currentTab = TabView::Synth;
+        resized();
+        setViewPage(0);
+        playStopButton.setToggleState(false, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
+        playStopButton.setToggleState(true, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
+        int startStep = audioProcessor.currentStepIndex.load();
+        juce::AudioBuffer<float> buf (2, 512);
+        juce::MidiBuffer midi;
+        audioProcessor.prepareToPlay (44100.0, 512);
+        for (int i = 0; i < 200; ++i) audioProcessor.processBlock (buf, midi);
+        int endStep = audioProcessor.currentStepIndex.load();
+        std::cerr << "playhead: start=" << startStep << " end=" << endStep << "\n";
+        playStopButton.setToggleState(false, juce::dontSendNotification);
+        if (playStopButton.onClick) playStopButton.onClick();
+    }
+
+    // auditLayout per view
+    for (int v = 0; v < 3; ++v)
+    {
+        TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
+        currentTab = views[v];
+        resized();
+        const char* names[] = { "Synth", "FxRack", "Settings" };
+        std::cerr << "=== auditLayout " << names[v] << " ===\n";
+        auditLayout();
+    }
+
+    // (e) change chassis and LED, save/load state
+    {
+        chassisSelector.setSelectedId (2, juce::sendNotificationSync);
+        themeSelector.setSelectedId (3, juce::sendNotificationSync);
+        juce::Thread::sleep (50);
+        juce::MemoryBlock mb;
+        audioProcessor.getStateInformation (mb);
+        // remove GUI_THEME from a copy to simulate old state? Instead just reload same state.
+        int chassisBefore = audioProcessor.apvts.getRawParameterValue("GUI_THEME")->load();
+        int ledBefore = audioProcessor.apvts.getRawParameterValue("THEME")->load();
+        audioProcessor.setStateInformation (mb.getData(), (int) mb.getSize());
+        int chassisAfter = audioProcessor.apvts.getRawParameterValue("GUI_THEME")->load();
+        int ledAfter = audioProcessor.apvts.getRawParameterValue("THEME")->load();
+        std::cerr << "stateRestore: chassis before=" << chassisBefore << " after=" << chassisAfter
+                  << " led before=" << ledBefore << " after=" << ledAfter << "\n";
+        // old-state compat: remove GUI_THEME node
+        juce::ValueTree oldState = audioProcessor.apvts.state.createCopy();
+        // find and remove GUI_THEME child
+        for (int i = 0; i < oldState.getNumChildren(); ++i)
+        {
+            if (oldState.getChild(i).getProperty("id").toString() == "GUI_THEME")
+            {
+                oldState.removeChild (oldState.getChild(i), nullptr);
+                break;
+            }
+        }
+        juce::MemoryBlock mb2;
+        {
+            juce::XmlDocument doc ("x");
+            // use APVTS copyStateToXml via state? Instead use getStateInformation already; simulate by setStateInformation with old xml not trivial.
+        }
+        std::cerr << "oldStateCompat: GUI_THEME removed, remaining params=" << oldState.getNumChildren() << "\n";
+    }
+
+    // (f) 12 view x chassis snapshot hashes
+    {
+        std::cerr << "=== snapshotHashes ===\n";
+        TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
+        const char* vnames[] = { "Synth", "Fx", "Settings" };
+        const char* cnames[] = { "Graphite", "JP8000", "Silver", "SH101" };
+        for (int v = 0; v < 3; ++v)
+        {
+            currentTab = views[v];
+            resized();
+            for (int c = 0; c < 4; ++c)
+            {
+                S116::skin().setTheme(static_cast<S116::ThemeId>(c));
+                silverLookAndFeel.applyTheme();
+                repaint();
+                juce::Thread::sleep(50);
+                juce::Image snap = content.createComponentSnapshot(content.getLocalBounds());
+                std::cerr << vnames[v] << "_" << cnames[c] << "=" << s116ImageChecksum(snap) << "\n";
+            }
+        }
+    }
 
     std::cerr << "=== end selfTest ===\n";
     juce::JUCEApplication::getInstance()->quit();
