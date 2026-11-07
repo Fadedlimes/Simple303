@@ -94,59 +94,62 @@ public:
                       void drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
                                             float sliderPos, float rotaryStartAngle, float rotaryEndAngle,
                                             juce::Slider& slider) override
-                                            {
-                                                auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
-                                                bool isPitchKnob = slider.getComponentID() == "pitchKnob";
+                                             {
+                                                 auto bounds = juce::Rectangle<int>(x, y, width, height).toFloat();
+                                                 bool isPitchKnob = slider.getComponentID() == "pitchKnob";
 
-                                                const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f - (isPitchKnob ? 7.0f : 12.0f);
-                                                const float centreX = bounds.getCentreX();
-                                                const float centreY = bounds.getCentreY();
+                                                 const float radius = juce::jmin(bounds.getWidth(), bounds.getHeight()) * 0.5f - (isPitchKnob ? 5.0f : 8.0f);
+                                                 const float centreX = bounds.getCentreX();
+                                                 const float centreY = bounds.getCentreY();
 
-                                                const int numTicks = isPitchKnob ? 7 : 11;
-                                                for (int i = 0; i < numTicks; ++i)
-                                                {
-                                                    const float angle = rotaryStartAngle + (rotaryEndAngle - rotaryStartAngle) * (static_cast<float>(i) / (numTicks - 1));
-                                                    const float innerR = radius + 2.5f;
-                                                    const float outerR = radius + (i == 0 || i == numTicks - 1 || i == numTicks / 2 ? (isPitchKnob ? 5.5f : 7.5f) : 4.0f);
+                                                 // Drop shadow
+                                                 g.setColour(juce::Colour(0x28000000));
+                                                 g.fillEllipse(centreX - radius + 1.5f, centreY - radius + 3.0f, radius * 2.0f, radius * 2.0f);
 
-                                                    const float x1 = centreX + innerR * std::sin(angle);
-                                                    const float y1 = centreY - innerR * std::cos(angle);
-                                                    const float x2 = centreX + outerR * std::sin(angle);
-                                                    const float y2 = centreY - outerR * std::cos(angle);
+                                                 // Outer track ring
+                                                 const float trackR = radius;
+                                                 g.setColour(juce::Colour(0xff252830));
+                                                 g.drawEllipse(centreX - trackR, centreY - trackR, trackR * 2.0f, trackR * 2.0f, 3.0f);
 
-                                                    g.setColour(juce::Colour(0xff52565e));
-                                                    g.drawLine(x1, y1, x2, y2, 1.1f);
-                                                }
+                                                 // Value arc
+                                                 const float arcR = trackR - 1.5f;
+                                                 juce::Path arcBg;
+                                                 arcBg.addArc(centreX - arcR, centreY - arcR, arcR * 2.0f, arcR * 2.0f,
+                                                              rotaryStartAngle, rotaryEndAngle, true);
+                                                 g.setColour(juce::Colour(0xff3a3d46));
+                                                 g.strokePath(arcBg, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-                                                g.setColour(juce::Colour(0x35000000));
-                                                g.fillEllipse(centreX - radius + 1.0f, centreY - radius + 2.5f, radius * 2.0f, radius * 2.0f);
+                                                 const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
+                                                 juce::Path arcVal;
+                                                 arcVal.addArc(centreX - arcR, centreY - arcR, arcR * 2.0f, arcR * 2.0f,
+                                                               rotaryStartAngle, angle, true);
+                                                 g.setColour(ledGlowColour);
+                                                 g.strokePath(arcVal, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-                                                juce::ColourGradient bezelGrad(juce::Colour(0xfffafbfc), centreX - radius, centreY - radius,
-                                                                               juce::Colour(0xff757982), centreX + radius, centreY + radius, false);
-                                                g.setGradientFill(bezelGrad);
-                                                g.fillEllipse(centreX - radius, centreY - radius, radius * 2.0f, radius * 2.0f);
+                                                 // Dial body
+                                                 const float bodyR = radius - 6.0f;
+                                                 g.setColour(juce::Colour(0xff1f2127));
+                                                 g.fillEllipse(centreX - bodyR, centreY - bodyR, bodyR * 2.0f, bodyR * 2.0f);
 
-                                                g.setColour(juce::Colour(0xff3a3d45));
-                                                g.drawEllipse(centreX - radius + 0.5f, centreY - radius + 0.5f, (radius - 0.5f) * 2.0f, (radius - 0.5f) * 2.0f, 1.0f);
+                                                 juce::ColourGradient bodyGrad(juce::Colour(0xff3a3d46), centreX - bodyR, centreY - bodyR,
+                                                                               juce::Colour(0xff2a2d34), centreX + bodyR, centreY + bodyR, true);
+                                                 g.setGradientFill(bodyGrad);
+                                                 g.fillEllipse(centreX - bodyR + 1.0f, centreY - bodyR + 1.0f, (bodyR - 1.0f) * 2.0f, (bodyR - 1.0f) * 2.0f);
 
-                                                const float innerR = radius - (isPitchKnob ? 1.8f : 2.5f);
-                                                juce::ColourGradient dialGrad(juce::Colour(0xffeaecf0), centreX - innerR * 0.4f, centreY - innerR * 0.4f,
-                                                                              juce::Colour(0xffa2a6af), centreX + innerR * 0.8f, centreY + innerR * 0.8f, true);
-                                                g.setGradientFill(dialGrad);
-                                                g.fillEllipse(centreX - innerR, centreY - innerR, innerR * 2.0f, innerR * 2.0f);
+                                                 // Indicator line
+                                                 const float lineLen = bodyR * 0.75f;
+                                                 juce::Path p;
+                                                 p.addRoundedRectangle(-1.6f, -bodyR + 4.0f, 3.2f, lineLen, 1.4f);
+                                                 g.setColour(juce::Colour(0xfff2f2f2));
+                                                 g.fillPath(p, juce::AffineTransform::rotation(angle).translated(centreX, centreY));
 
-                                                const float capR = innerR * 0.60f;
-                                                juce::ColourGradient capGrad(juce::Colour(0xff989ca5), centreX - capR * 0.2f, centreY - capR * 0.2f,
-                                                                             juce::Colour(0xffd4d7dc), centreX + capR * 0.5f, centreY + capR * 0.5f, true);
-                                                g.setGradientFill(capGrad);
-                                                g.fillEllipse(centreX - capR, centreY - capR, capR * 2.0f, capR * 2.0f);
-
-                                                const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
-                                                juce::Path p;
-                                                p.addRectangle(-1.1f, -innerR + 1.5f, 2.2f, innerR * 0.68f);
-                                                g.setColour(juce::Colour(0xff1e2025));
-                                                g.fillPath(p, juce::AffineTransform::rotation(angle).translated(centreX, centreY));
-                                            }
+                                                 // Center cap
+                                                 const float capR = bodyR * 0.22f;
+                                                 g.setColour(ledGlowColour);
+                                                 g.fillEllipse(centreX - capR, centreY - capR, capR * 2.0f, capR * 2.0f);
+                                                 g.setColour(juce::Colour(0xff1a1c21));
+                                                 g.drawEllipse(centreX - capR, centreY - capR, capR * 2.0f, capR * 2.0f, 0.8f);
+                                             }
 
                                             void drawButtonBackground(juce::Graphics& g, juce::Button& button,
                                                                       const juce::Colour&, bool shouldDrawButtonAsHighlighted, bool) override
@@ -158,18 +161,35 @@ public:
                                                                           bool isBankBtn   = button.getComponentID().startsWith("bank_");
                                                                           bool isGeneralBtn = !isTransport && !isSeqButton && !isPageBtn && !isBankBtn;
 
-                                                                          if (isTransport || isGeneralBtn || isPageBtn || isBankBtn)
-                                                                          {
-                                                                              auto baseCol = button.findColour(juce::TextButton::buttonColourId);
-                                                                              juce::ColourGradient tGrad(shouldDrawButtonAsHighlighted ? baseCol.brighter(0.15f) : baseCol,
-                                                                                                         bounds.getX(), bounds.getY(),
-                                                                                                         baseCol.darker(0.3f), bounds.getX(), bounds.getBottom(), false);
-                                                                              g.setGradientFill(tGrad);
-                                                                              g.fillRoundedRectangle(bounds, 3.0f);
-                                                                              g.setColour(juce::Colour(0xff181a1f));
-                                                                              g.drawRoundedRectangle(bounds, 3.0f, 1.0f);
-                                                                              return;
-                                                                          }
+                                                                           if (isTransport || isGeneralBtn || isPageBtn || isBankBtn)
+                                                                           {
+                                                                               auto baseCol = button.findColour(juce::TextButton::buttonColourId);
+                                                                               bool active = button.getToggleState() || baseCol == ledGlowColour || baseCol == playheadColour;
+                                                                               auto ledCol = (baseCol == playheadColour) ? playheadColour : ledGlowColour;
+                                                                               // Hardware-style dark button body
+                                                                               g.setColour(juce::Colour(0x2a000000));
+                                                                               g.fillRoundedRectangle(bounds.translated(0.0f, 1.2f), 4.0f);
+                                                                               juce::ColourGradient bodyGrad(juce::Colour(0xff3a3d46), bounds.getX(), bounds.getY(),
+                                                                                                            juce::Colour(0xff1f2127), bounds.getX(), bounds.getBottom(), false);
+                                                                               g.setGradientFill(bodyGrad);
+                                                                               g.fillRoundedRectangle(bounds, 4.0f);
+                                                                               g.setColour(juce::Colour(0xff0a0b0e));
+                                                                               g.drawRoundedRectangle(bounds, 4.0f, 1.0f);
+                                                                               // Bevel highlight
+                                                                               g.setColour(juce::Colour(0x22ffffff));
+                                                                               g.drawRoundedRectangle(bounds.reduced(0.5f), 4.0f, 0.6f);
+                                                                               // Active indication: colored border glow + subtle tint
+                                                                               if (active)
+                                                                               {
+                                                                                   g.setColour(ledCol.withAlpha(0.18f));
+                                                                                   g.fillRoundedRectangle(bounds, 4.0f);
+                                                                                   g.setColour(ledCol);
+                                                                                   g.drawRoundedRectangle(bounds, 4.0f, 1.6f);
+                                                                                   g.setColour(ledCol.withAlpha(0.6f));
+                                                                                   g.drawRoundedRectangle(bounds.reduced(1.5f), 3.0f, 0.6f);
+                                                                               }
+                                                                               return;
+                                                                           }
 
                                                                           if (isSeqButton)
                                                                           {

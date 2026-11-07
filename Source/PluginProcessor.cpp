@@ -514,49 +514,96 @@ void Simple303AudioProcessor::randomizeCurrentPattern(int targetPattern, int tar
         endIdx = startIdx + 16;
     }
 
-    int motif = r.nextInt(3);
+    int scaleSize = static_cast<int>(intervals.size());
+
+    int rootIdx = 0, fifthIdx = 0, octaveUpIdx = 0;
+    for (size_t fi = 0; fi < flavorNotes.size(); ++fi)
+    {
+        if (flavorNotes[fi] == rootC2) rootIdx = static_cast<int>(fi);
+        if (flavorNotes[fi] == rootC2 + 7) fifthIdx = static_cast<int>(fi);
+        if (flavorNotes[fi] == rootC3) octaveUpIdx = static_cast<int>(fi);
+    }
+    if (fifthIdx == 0 && rootIdx + 4 < (int)flavorNotes.size()) fifthIdx = rootIdx + 4;
+    if (octaveUpIdx == 0) octaveUpIdx = juce::jlimit(0, (int)flavorNotes.size() - 1, rootIdx + scaleSize);
 
     for (int i = startIdx; i < endIdx; ++i)
     {
         int stepInBar = i % 16;
         bool isDownbeat = (stepInBar % 4 == 0);
 
-        if (motif == 0)
-            patterns[b][i].gate = (r.nextFloat() > 0.22f);
-        else if (motif == 1)
-            patterns[b][i].gate = (stepInBar == 0 || stepInBar == 3 || stepInBar == 6 || stepInBar == 8 || stepInBar == 11 || stepInBar == 14 || r.nextFloat() > 0.45f);
-        else
-            patterns[b][i].gate = (isDownbeat || stepInBar == 2 || stepInBar == 7 || stepInBar == 10 || stepInBar == 15 || r.nextFloat() > 0.50f);
+        bool prevGate1 = (i > startIdx) && patterns[b][i - 1].gate;
+        bool prevGate2 = (i > startIdx + 1) && patterns[b][i - 2].gate;
 
-        if (patterns[b][i].gate)
-        {
-            float noteRoll = r.nextFloat();
-            if (noteRoll < 0.45f)
-                patterns[b][i].note = (r.nextFloat() > 0.3f) ? rootC2 : rootC1;
-            else if (noteRoll < 0.70f)
-                patterns[b][i].note = (r.nextFloat() > 0.5f) ? fifthC2 : fifthC1;
-            else if (noteRoll < 0.85f)
-                patterns[b][i].note = rootC3;
-            else
-                patterns[b][i].note = flavorNotes[static_cast<size_t>(r.nextInt(static_cast<int>(flavorNotes.size())))];
-
-            patterns[b][i].accent = (isDownbeat && r.nextFloat() > 0.4f) || (patterns[b][i].note >= rootC3) || (r.nextFloat() > 0.75f);
-        }
+        bool gate;
+        if (isDownbeat)
+            gate = (r.nextFloat() < 0.90f);
+        else if (!prevGate1 && !prevGate2)
+            gate = true;
         else
+            gate = (r.nextFloat() < 0.52f);
+
+        patterns[b][i].gate = gate;
+
+        if (!gate)
         {
             patterns[b][i].accent = false;
             patterns[b][i].slide = false;
         }
     }
 
+    for (int blockStart = startIdx; blockStart < endIdx; blockStart += 16)
+    {
+        int blockEnd = std::min(blockStart + 16, endIdx);
+
+        std::vector<int> gated;
+        for (int i = blockStart; i < blockEnd; ++i)
+            if (patterns[b][i].gate) gated.push_back(i);
+        if (gated.empty()) continue;
+
+        int cur = rootIdx;
+        {
+            float a = r.nextFloat();
+            if (a < 0.40f) cur = rootIdx;
+            else if (a < 0.65f) cur = fifthIdx;
+            else if (a < 0.80f) cur = octaveUpIdx;
+            else cur = rootIdx;
+        }
+
+        for (size_t gi = 0; gi < gated.size(); ++gi)
+        {
+            if (gi > 0)
+            {
+                float m = r.nextFloat();
+                if (m < 0.22f) cur -= 1;
+                else if (m < 0.44f) cur += 1;
+                else if (m < 0.58f) { }
+                else if (m < 0.70f) cur -= 2;
+                else if (m < 0.82f) cur += 2;
+                else if (m < 0.90f) cur = rootIdx;
+                else cur = fifthIdx;
+            }
+            cur = juce::jlimit(0, static_cast<int>(flavorNotes.size()) - 1, cur);
+            patterns[b][gated[gi]].note = flavorNotes[static_cast<size_t>(cur)];
+        }
+    }
+
+    for (int i = startIdx; i < endIdx; ++i)
+    {
+        if (!patterns[b][i].gate) { patterns[b][i].accent = false; continue; }
+        int stepInBar = i % 16;
+        bool isDownbeat = (stepInBar % 4 == 0);
+        bool highNote = patterns[b][i].note >= rootC3;
+        bool syncopated = (stepInBar == 3 || stepInBar == 5 || stepInBar == 11 || stepInBar == 13);
+        patterns[b][i].accent = isDownbeat || highNote || (syncopated && r.nextFloat() > 0.45f) || (r.nextFloat() > 0.82f);
+    }
+
     for (int i = startIdx; i < endIdx; ++i)
     {
         int nextStep = (i + 1) % 64;
-
         if (patterns[b][i].gate && patterns[b][nextStep].gate)
         {
             bool pitchChanges = (patterns[b][i].note != patterns[b][nextStep].note);
-            patterns[b][i].slide = pitchChanges ? (r.nextFloat() > 0.55f) : (r.nextFloat() > 0.80f);
+            patterns[b][i].slide = pitchChanges ? (r.nextFloat() > 0.45f) : (r.nextFloat() > 0.88f);
         }
         else
         {

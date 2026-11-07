@@ -420,7 +420,7 @@ void Simple303AudioProcessorEditor::timerCallback()
         playStopButton.setToggleState(isPlay, juce::dontSendNotification);
 
     playStopButton.setButtonText(isPlay ? "STOP" : "RUN");
-    playStopButton.setColour(juce::TextButton::buttonColourId, isPlay ? juce::Colour(0xffc52222) : juce::Colour(0xff2d3139));
+    playStopButton.setColour(juce::TextButton::buttonColourId, isPlay ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
 
     // 3. Arp Hold, Chain, Follow Button Colors
     bool arpHold = audioProcessor.apvts.getRawParameterValue("ARPHOLD")->load() > 0.5f;
@@ -485,22 +485,23 @@ void Simple303AudioProcessorEditor::timerCallback()
 
 void Simple303AudioProcessorEditor::paint(juce::Graphics& g)
 {
-    juce::ColourGradient chassisGrad(juce::Colour(0xffe2e5e9), 0, 0,
-                                     juce::Colour(0xffcacdd2), 0, (float)getHeight(), false);
+    // TB-303 style silver chassis
+    juce::ColourGradient chassisGrad(juce::Colour(0xffb8bcc4), 0, 0,
+                                     juce::Colour(0xff8a8f99), 0, (float)getHeight(), false);
     g.setGradientFill(chassisGrad);
     g.fillRect(getLocalBounds());
 
-    // Top Header Banner
-    g.setColour(juce::Colour(0xff181a1f));
-    g.fillRect(0, 0, getWidth(), 42);
+    // Top Header Banner - black control panel strip
+    g.setColour(juce::Colour(0xff14161a));
+    g.fillRect(0, 0, getWidth(), 46);
 
-    g.setColour(juce::Colours::white);
-    g.setFont(juce::FontOptions(20.0f).withStyle("bold"));
-    g.drawText("Simple303", 20, 0, 140, 42, juce::Justification::centredLeft);
+    g.setColour(juce::Colour(0xfff2f2f2));
+    g.setFont(juce::FontOptions(22.0f).withStyle("bold"));
+    g.drawText("TB-303", 20, 0, 120, 46, juce::Justification::centredLeft);
 
-    g.setFont(juce::FontOptions(11.0f).withStyle("bold"));
-    g.setColour(juce::Colour(0xff989ca6));
-    g.drawText("BASS LINE SYNTHESIZER // ANALOGUE MIDI SEQUENCER", 155, 1, 550, 42, juce::Justification::centredLeft);
+    g.setFont(juce::FontOptions(10.0f).withStyle("bold"));
+    g.setColour(juce::Colour(0xffc8a84b));
+    g.drawText("BASS LINE  //  ANALOGUE SYNTHESIZER", 145, 0, 420, 46, juce::Justification::centredLeft);
 
     // --- TAB 1: SYNTH VIEW ---
     if (currentTab == TabView::Synth)
@@ -810,8 +811,8 @@ void Simple303AudioProcessorEditor::resized()
         int startX = 72;
         int colWidth = 54;
         int gap = 5;
-        int btnW = 24;
-        int btnH = 34;
+         int btnW = 34;
+         int btnH = 34;
         int btnOffsetX = (colWidth - btnW) / 2;
 
         for (int i = 0; i < 16; ++i)
