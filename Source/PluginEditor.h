@@ -367,6 +367,11 @@ private:
 #if JUCE_DEBUG
     void dumpControls();
     void auditLayout();
+    void auditParams();
+    void runSelfTest();
+    void runSnapshots();
+    void runContrastCheck();
+    bool selfTestDone = false;
 #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Simple303AudioProcessorEditor)

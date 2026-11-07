@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <iostream>
+#include <cstdlib>
 #include "BinaryData.h"
 
 static juce::String midiNoteToName(int note)
@@ -528,6 +529,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
     resized();
     dumpControls();
     auditLayout();
+    auditParams();
 #endif
     startTimerHz(30);
 }
@@ -621,6 +623,22 @@ void Simple303AudioProcessorEditor::updateThemeColors()
 void Simple303AudioProcessorEditor::timerCallback()
 {
     timerBlinkCounter++;
+
+#if JUCE_DEBUG
+    if (!selfTestDone && std::getenv("S116_SELFTEST") != nullptr && timerBlinkCounter >= 45)
+    {
+        selfTestDone = true;
+        runSelfTest();
+    }
+    if (!selfTestDone && std::getenv("S116_SNAPSHOTS") != nullptr && timerBlinkCounter >= 45)
+    {
+        selfTestDone = true;
+        runSnapshots();
+        runContrastCheck();
+        auditParams();
+        juce::JUCEApplication::getInstance()->quit();
+    }
+#endif
 
     // 1. Navigation Tabs Active Highlight
     synthTabBtn.setColour(juce::TextButton::buttonColourId, (currentTab == TabView::Synth) ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
@@ -1016,5 +1034,212 @@ void Simple303AudioProcessorEditor::auditLayout()
         }
     }
     std::cerr << "=== end auditLayout ===\n";
+}
+#endif
+
+#if JUCE_DEBUG
+void Simple303AudioProcessorEditor::auditParams()
+{
+    std::cerr << "=== paramCoverage ===\n";
+    std::set<juce::String> bound;
+    std::function<void(juce::Component&)> collect = [&](juce::Component& p) {
+        for (int i = 0; i < p.getNumChildComponents(); ++i)
+        {
+            auto* c = p.getChildComponent(i);
+            if (!c) continue;
+            if (c->getProperties().contains("paramID"))
+            {
+                auto id = c->getProperties()["paramID"].toString();
+                if (id.isNotEmpty() && id != "-") bound.insert(id);
+            }
+            collect(*c);
+        }
+    };
+    collect(content);
+
+    auto& st = audioProcessor.apvts.state;
+    int unbound = 0;
+    for (int i = 0; i < st.getNumChildren() && i < 8; ++i)
+    {
+        auto child = st.getChild(i);
+        std::cerr << "  state child type=[" << child.getType().toString() << "] props:";
+        for (int pp = 0; pp < child.getNumProperties(); ++pp) {
+            auto name = child.getPropertyName(pp);
+            std::cerr << " " << name.toString() << "=" << child.getProperty(name).toString();
+        }
+        std::cerr << "\n";
+        juce::String id = child.getProperty("id").toString();
+        bool b = bound.count(id) > 0;
+        if (!b) ++unbound;
+        std::cerr << "PARAM " << id << " : " << (b ? "bound" : "UNBOUND") << "\n";
+    }
+    std::cerr << "paramCoverage: bound=" << bound.size() << " params=" << st.getNumChildren() << " unbound=" << unbound << "\n";
+    std::cerr << "=== end paramCoverage ===\n";
+}
+#endif
+
+#if JUCE_DEBUG
+static float s116Lum (juce::Colour c)
+{
+    auto chan = [](float v) { v /= 255.0f; return (v <= 0.03928f) ? (v / 12.92f) : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+    float r = chan((float)c.getRed());
+    float g = chan((float)c.getGreen());
+    float b = chan((float)c.getBlue());
+    return 0.2126f * r + 0.7152f * g + 0.0722f * b;
+}
+static float s116Contrast (juce::Colour a, juce::Colour b)
+{
+    float la = s116Lum(a), lb = s116Lum(b);
+    if (la < lb) std::swap(la, lb);
+    return (la + 0.05f) / (lb + 0.05f);
+}
+
+void Simple303AudioProcessorEditor::runContrastCheck()
+{
+    std::cerr << "=== contrastCheck ===\n";
+    const char* names[] = { "Graphite", "JP-8000", "Silver", "SH-101" };
+    for (int i = 0; i < 4; ++i)
+    {
+        S116::skin().setTheme(static_cast<S116::ThemeId>(i));
+        auto& t = S116::skin().theme();
+        std::cerr << names[i] << ":\n";
+        std::cerr << "  heading/panelTop: " << s116Contrast(t.heading, t.panelTop) << "\n";
+        std::cerr << "  sub/panelTop: " << s116Contrast(t.sub, t.panelTop) << "\n";
+        std::cerr << "  caption/panelTop: " << s116Contrast(t.caption, t.panelTop) << "\n";
+        std::cerr << "  btnText/btnTop: " << s116Contrast(t.btnText, t.btnTop) << "\n";
+        std::cerr << "  heading/chassisBody: " << s116Contrast(t.heading, t.chassisBody) << "\n";
+    }
+    std::cerr << "=== end contrastCheck ===\n";
+}
+#endif
+
+#if JUCE_DEBUG
+void Simple303AudioProcessorEditor::runSnapshots()
+{
+    std::cerr << "=== snapshots ===\n";
+    juce::File dir (juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("s116-snaps"));
+    dir.createDirectory();
+    const char* chassisNames[] = { "graphite", "jp8000", "silver", "sh101" };
+    juce::Colour ledBases[] = { juce::Colour(0xffff2828), juce::Colour(0xff39ff14), juce::Colour(0xff00f5d4), juce::Colour(0xffc084fc), juce::Colour(0xffff9e00), juce::Colour(0xfff472b6) };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        S116::skin().setTheme(static_cast<S116::ThemeId>(i));
+        S116::skin().refreshLed();
+        silverLookAndFeel.applyTheme();
+        repaint();
+        juce::Component::SafePointer<Simple303AudioProcessorEditor> safe (this);
+        // allow paint to flush
+        for (int t = 0; t < 5; ++t) juce::Thread::sleep(10);
+        juce::Image snap = createComponentSnapshot(getLocalBounds());
+        juce::File f = dir.getChildFile(juce::String("chassis_") + chassisNames[i] + ".png");
+        juce::FileOutputStream fos (f);
+        if (fos.openedOk())
+        {
+            juce::PNGImageFormat png;
+            png.writeImageToStream(snap, fos);
+            fos.flush();
+        }
+        std::cerr << "wrote " << f.getFullPathName() << "\n";
+    }
+
+    // LED colour snapshots (graphite chassis)
+    S116::skin().setTheme(S116::ThemeId::GraphiteRed);
+    for (int i = 0; i < 6; ++i)
+    {
+        S116::skin().setLedColour(ledBases[i]);
+        silverLookAndFeel.applyTheme();
+        repaint();
+        juce::Thread::sleep(50);
+        juce::Image snap = createComponentSnapshot(getLocalBounds());
+        juce::File f = dir.getChildFile(juce::String("led_") + juce::String(i) + ".png");
+        juce::FileOutputStream fos (f);
+        if (fos.openedOk())
+        {
+            juce::PNGImageFormat png;
+            png.writeImageToStream(snap, fos);
+            fos.flush();
+        }
+        std::cerr << "wrote " << f.getFullPathName() << "\n";
+    }
+
+    // enlarged crop of buttons (header right)
+    S116::skin().setTheme(S116::ThemeId::GraphiteRed);
+    S116::skin().setLedColour(juce::Colour(0xffff2828));
+    silverLookAndFeel.applyTheme();
+    repaint();
+    juce::Thread::sleep(50);
+    juce::Rectangle<int> crop (1600, 14, 260, 72);
+    juce::Image snap = createComponentSnapshot(crop, true, 3.0f);
+    juce::File f = dir.getChildFile("buttons_crop.png");
+    juce::FileOutputStream fos (f);
+    if (fos.openedOk())
+    {
+        juce::PNGImageFormat png;
+        png.writeImageToStream(snap, fos);
+        fos.flush();
+    }
+    std::cerr << "wrote " << f.getFullPathName() << "\n";
+    std::cerr << "=== end snapshots ===\n";
+}
+#endif
+
+#if JUCE_DEBUG
+
+#if JUCE_DEBUG
+static int s116ImageChecksum (const juce::Image& img)
+{
+    if (!img.isValid()) return 0;
+    int sum = 0;
+    for (int y = 0; y < img.getHeight(); y += 4)
+        for (int x = 0; x < img.getWidth(); x += 4)
+            sum += img.getPixelAt(x, y).getARGB();
+    return sum;
+}
+#endif
+
+void Simple303AudioProcessorEditor::runSelfTest()
+{
+    std::cerr << "=== selfTest ===\n";
+    runContrastCheck();
+    auditParams();
+
+    // Exercise play/stop via real button click
+    bool beforePlay = audioProcessor.isPlaying.load();
+    playStopButton.setToggleState(true, juce::dontSendNotification);
+    if (playStopButton.onClick) playStopButton.onClick();
+    juce::Thread::sleep(50);
+    bool afterPlay = audioProcessor.isPlaying.load();
+    std::cerr << "playStop: before=" << (beforePlay ? 1 : 0) << " after=" << (afterPlay ? 1 : 0) << "\n";
+
+    // Exercise page switching via real button click
+    int beforeOffset = audioProcessor.startStepOffset.load();
+    if (pageBtns[1].onClick) pageBtns[1].onClick();
+    juce::Thread::sleep(50);
+    int afterOffset = audioProcessor.startStepOffset.load();
+    std::cerr << "pageSwitch: beforeOffset=" << beforeOffset << " afterOffset=" << afterOffset << "\n";
+
+    // Snapshot hash before/after to prove display redraws
+    setViewPage(0);
+    playStopButton.setToggleState(false, juce::dontSendNotification);
+    if (playStopButton.onClick) playStopButton.onClick();
+    repaint();
+    juce::Thread::sleep(100);
+    juce::Image before = content.createComponentSnapshot(content.getLocalBounds());
+    playStopButton.setToggleState(true, juce::dontSendNotification);
+    if (playStopButton.onClick) playStopButton.onClick();
+    repaint();
+    juce::Thread::sleep(200);
+    juce::Image after = content.createComponentSnapshot(content.getLocalBounds());
+    std::cerr << "selfTest dbg: isPlaying=" << (audioProcessor.isPlaying.load() ? 1 : 0) << " seqX=" << seqX << " seqPitchY=" << seqPitchY << " currentViewPage=" << currentViewPage << "\n";
+    std::cerr << "snapshotHash: before=" << s116ImageChecksum(before) << " after=" << s116ImageChecksum(after)
+              << " changed=" << (s116ImageChecksum(before) != s116ImageChecksum(after) ? "YES" : "NO") << "\n";
+
+    // restore play state off
+    playStopButton.setToggleState(false, juce::dontSendNotification);
+    if (playStopButton.onClick) playStopButton.onClick();
+
+    std::cerr << "=== end selfTest ===\n";
+    juce::JUCEApplication::getInstance()->quit();
 }
 #endif
