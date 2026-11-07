@@ -25,7 +25,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Simple303AudioProcessor::cre
     // Sequencer Settings
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("SEQLEN", 1), "Pattern Length", juce::StringArray { "16 Steps", "32 Steps", "48 Steps", "64 Steps" }, 3));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("THEME", 1), "Theme", juce::StringArray { "Classic Red", "Acid Green", "Cyber Cyan", "Electric Violet", "Solar Amber", "Trans Pride" }, 0));
-    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("GUI_THEME", 1), "GUI Theme", juce::StringArray { "Graphite", "JP-8000 Blue", "Classic Silver", "SH-101 Red" }, 0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("GUI_THEME", 1), "GUI Theme", juce::StringArray { "Graphite", "JP-8000 Blue", "Classic Silver", "SH-101 Red" }, 0,
+        juce::AudioParameterChoiceAttributes().withAutomatable(false)));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("RANDROOT", 1), "Random Root", juce::StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("RANDSCALE", 1), "Random Scale", juce::StringArray {
         "Minor Pentatonic", "Natural Minor", "Dorian", "Phrygian", "Acid Blues", "Major Pentatonic", "Major", "Chromatic"

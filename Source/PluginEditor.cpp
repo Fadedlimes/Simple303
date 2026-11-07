@@ -1228,16 +1228,46 @@ void Simple303AudioProcessorEditor::runSelfTest()
     }
 
     // (c) switch each of three views, print visible components
+    // expected control sets
+    std::set<juce::String> synthCtrls = { "tuningKnob","waveKnob","cutoffKnob","resonanceKnob","envModKnob","decayKnob","accentKnob","driveKnob","volumeKnob","tempoKnob","trackKnob","fmKnob","accDecayKnob","slideTimeKnob","playStopButton","arpModeBox","arpHoldBtn","seqLengthBox","chainButton","followBtn","randomButton","randRootBox","randScaleBox","copyBtn","pasteBtn" };
+    for (int i=0;i<16;++i) { synthCtrls.insert("pitchKnobs[" + juce::String(i) + "]"); synthCtrls.insert("gateButtons[" + juce::String(i) + "]"); synthCtrls.insert("accentButtons[" + juce::String(i) + "]"); synthCtrls.insert("slideButtons[" + juce::String(i) + "]"); }
+    for (int i=0;i<4;++i) { synthCtrls.insert("pageBtns[" + juce::String(i) + "]"); synthCtrls.insert("bankBtns[" + juce::String(i) + "]"); }
+    std::set<juce::String> fxCtrls = { "ds1DistKnob","ds1ToneKnob","ds1LevelKnob","ds1MixKnob","dlyTimeBox","dlyFdbkKnob","dlyMixKnob","dlyPingPongToggle","revSizeKnob","revDecayKnob","revPreDlyKnob","revHpfKnob","revLpfKnob","revMixKnob" };
+    std::set<juce::String> setCtrls = { "themeSelector","chassisSelector","savePresetBtn","loadPresetBtn" };
+
+    TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
+    const char* vnames[] = { "Synth", "FxRack", "Settings" };
+    std::set<juce::String>* expected[] = { &synthCtrls, &fxCtrls, &setCtrls };
     for (int v = 0; v < 3; ++v)
     {
-        TabView views[] = { TabView::Synth, TabView::FxRack, TabView::Settings };
         currentTab = views[v];
         resized();
-        const char* names[] = { "Synth", "FxRack", "Settings" };
-        std::cerr << "view " << names[v] << ": tuningKnob=" << (tuningKnob.isVisible() ? 1 : 0)
-                  << " ds1DistKnob=" << (ds1DistKnob.isVisible() ? 1 : 0)
-                  << " themeSelector=" << (themeSelector.isVisible() ? 1 : 0)
-                  << " chassisSelector=" << (chassisSelector.isVisible() ? 1 : 0) << "\n";
+        int vis=0, hid=0;
+        juce::String unexpected;
+        for (int i=0;i<content.getNumChildComponents();++i)
+        {
+            auto* c = content.getChildComponent(i);
+            if (!c) continue;
+            juce::String n = c->getName();
+            if (expected[v]->count(n)==0) continue;
+            if (c->isVisible()) { ++vis; }
+            else { ++hid; }
+        }
+        // visible controls not belonging
+        for (int i=0;i<content.getNumChildComponents();++i)
+        {
+            auto* c = content.getChildComponent(i);
+            if (!c || !c->isVisible()) continue;
+            juce::String n = c->getName();
+            if (n.isEmpty()) continue;
+            if (expected[v]->count(n)==0 && (synthCtrls.count(n)||fxCtrls.count(n)||setCtrls.count(n)))
+            {
+                if (unexpected.isNotEmpty()) unexpected += ", ";
+                unexpected += n;
+            }
+        }
+        std::cerr << "view " << vnames[v] << ": visibleControls=" << vis << " hiddenControls=" << hid
+                  << " unexpectedVisible=" << (unexpected.isEmpty() ? "(none)" : unexpected) << "\n";
     }
 
     // (d) press play, process 200 blocks
@@ -1283,6 +1313,7 @@ void Simple303AudioProcessorEditor::runSelfTest()
         int ledAfter = audioProcessor.apvts.getRawParameterValue("THEME")->load();
         std::cerr << "stateRestore: chassis before=" << chassisBefore << " after=" << chassisAfter
                   << " led before=" << ledBefore << " after=" << ledAfter << "\n";
+        std::cerr << "GUI_THEME automatable=" << (audioProcessor.apvts.getParameter("GUI_THEME")->isAutomatable() ? "true" : "false") << "\n";
         // old-state compat: remove GUI_THEME node
         juce::ValueTree oldState = audioProcessor.apvts.state.createCopy();
         // find and remove GUI_THEME child
