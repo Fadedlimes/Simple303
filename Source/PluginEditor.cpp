@@ -1066,8 +1066,8 @@ void Simple303AudioProcessorEditor::resized()
         S116::layout::placeButton(randomButton, x + 946, bottomY + 3, 96);
         randRootBox.setBounds(x + 1050, bottomY + 7, 58, S116::kSelectH);
         randScaleBox.setBounds(x + 1112, bottomY + 7, 132, S116::kSelectH);
-        S116::layout::placeButton(copyBtn, x + 1300, bottomY + 3, 48);
-        S116::layout::placeButton(pasteBtn, x + 1354, bottomY + 3, 60);
+        S116::layout::placeButton(copyBtn, x + 1248, bottomY + 3, 48);
+        S116::layout::placeButton(pasteBtn, x + 1302, bottomY + 3, 60);
     }
 }
 
