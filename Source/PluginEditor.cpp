@@ -667,7 +667,41 @@ void Simple303AudioProcessorEditor::timerCallback()
 
 void Simple303AudioProcessorEditor::paint(juce::Graphics& g)
 {
-    juce::ignoreUnused(g);
+    if (currentTab != TabView::Synth) return;
+
+    int gateY = seqPitchY + 107 + 10;
+    int accentY = gateY + 43 + 10;
+    int slideY = accentY + 43 + 10;
+
+    g.setColour(juce::Colour(0xff22242a));
+    g.setFont(juce::FontOptions(10.5f).withStyle("bold"));
+    int lx = seqX - 52;
+    g.drawText("PITCH", lx, seqPitchY, 52, 20, juce::Justification::centredRight);
+    g.drawText("GATE", lx, gateY, 52, 20, juce::Justification::centredRight);
+    g.drawText("ACC", lx, accentY, 52, 20, juce::Justification::centredRight);
+    g.drawText("SLIDE", lx, slideY, 52, 20, juce::Justification::centredRight);
+
+    int curStep = audioProcessor.currentStepIndex.load();
+    bool playing = audioProcessor.isPlaying.load();
+    int playBank = audioProcessor.currentPlayPatternIndex.load();
+    int playPage = curStep / 16;
+    int playStepInPage = curStep % 16;
+
+    if (playing && playBank == currentEditPattern && playPage == currentViewPage)
+    {
+        int colX = seqX + playStepInPage * seqColW;
+        g.setColour(customLookAndFeel.playheadColour.withAlpha(0.10f));
+        g.fillRoundedRectangle((float)colX, (float)seqPitchY, (float)seqColW, (float)(slideY + 43 - seqPitchY), 4.0f);
+        g.setColour(customLookAndFeel.playheadColour.withAlpha(0.45f));
+        g.drawRoundedRectangle((float)colX, (float)seqPitchY, (float)seqColW, (float)(slideY + 43 - seqPitchY), 4.0f, 1.0f);
+
+        float dotX = colX + seqColW * 0.5f;
+        float dotY = (float)seqPitchY - 9.0f;
+        g.setColour(customLookAndFeel.playheadColour.withAlpha(0.6f));
+        g.fillEllipse(dotX - 4.5f, dotY - 4.5f, 9.0f, 9.0f);
+        g.setColour(juce::Colours::white);
+        g.fillEllipse(dotX - 2.0f, dotY - 2.0f, 4.0f, 4.0f);
+    }
 }
 
 void Simple303AudioProcessorEditor::resized()
@@ -816,6 +850,10 @@ void Simple303AudioProcessorEditor::resized()
 
         int pitchY = y + ys[5];
         int seqColW = (int)ca.getWidth() / 16;
+        seqX = x;
+        seqPitchY = pitchY;
+        seqColW = seqColW;
+        seqBottom = y + ys[8] + 43;
         for (int i = 0; i < 16; ++i)
         {
             int cx = x + i * seqColW;

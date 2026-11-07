@@ -307,6 +307,7 @@ private:
     std::vector<std::unique_ptr<juce::Label>> captionLabels;
     std::map<juce::Slider*, juce::Label*> captionFor;
     S116::layout::DecorSet decorSet;
+    int seqX = 0, seqPitchY = 0, seqColW = 0, seqBottom = 0;
 
     // Standard 303 & Devil Fish Knobs
     juce::Slider tuningKnob, waveKnob, cutoffKnob, resonanceKnob, envModKnob, decayKnob, accentKnob, driveKnob, volumeKnob, tempoKnob;
