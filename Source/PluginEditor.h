@@ -191,6 +191,11 @@ private:
     void auditCaptions (bool verbose);
     void auditFxPlacement (bool verbose);
     void auditPanelBottom (bool verbose);
+    void auditFootprint (bool verbose);
+    void auditSpacing (bool verbose);
+    void auditGrid (bool verbose);
+    void auditCombos (bool verbose);
+    void auditCapture (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }

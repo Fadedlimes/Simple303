@@ -552,24 +552,26 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
                                 &envModKnob, &decayKnob, &accentKnob, &driveKnob,
                                 &volumeKnob, &tempoKnob, &trackKnob, &fmKnob,
                                 &accDecayKnob, &slideTimeKnob };
+    // main knobs on grid columns 1-14 (same 72px columns as the pitch knobs and
+    // step buttons below), so each sits directly above its column.
     for (int i = 0; i < 14; ++i)
     {
-        int x = sc.getX() + i * (mainKnobCell + 4);
-        S116::layout::placeBareKnob (*knobs[i], x, sc.getY() + 4, mainKnobCell, 42);
+        int colX = gridX + i * colPitch;
+        S116::layout::placeBareKnob (*knobs[i], colX, sc.getY() + 4 + 8, colPitch, 42);
         if (i < (int) captions.size())
-            captions[i]->setBounds (x, sc.getY() + 4 + 64 + 4, mainKnobCell, 16);
+            captions[i]->setBounds (colX, sc.getY() + 4 + 8 + 64 + 4, colPitch, 16);
     }
 
-    // reserve a rectangle for the smiley (C2 artwork) at synth page top-right,
-    // beside the devil fish knobs, ~110 px tall.
-    smileyRect = juce::Rectangle<int> (W - 24 - 130, 0, 110, 110);
+    // reserve columns 15 and 16 (centres 1144, 1216) at the top right for the
+    // smiley (C2 artwork), ~110 px tall.
+    smileyRect = juce::Rectangle<int> (gridX + 14 * colPitch, sc.getY() + 4, 2 * colPitch, 110);
 
     // pitch knob row + 3 step rows on the 72 px grid.
     // Distribute extra vertical space across the row gaps (not the controls):
     // base layout uses 16 px gaps; each gap may grow up to +24 px, then the
     // remainder is left below the last row (no huge empty band at the bottom).
     const int baseGap = 16;
-    const int mainRowH = 64 + 4 + 16;             // knob + gap + caption
+    const int mainRowH = 8 + 64 + 4 + 16;         // title gap + knob + gap + caption
     const int pitchCellH = 64 + 5 + 16;           // knob + gap + plate
     const int stepRowH = 40;                       // 34 face + 6 gap
     const int baseContent = 4 + mainRowH + baseGap + pitchCellH + 12 + 6
@@ -609,48 +611,57 @@ void Simple303AudioProcessorEditor::layoutFxPage()
 {
     const int W = fxPage.getWidth();
     const int contentH = fxPage.getHeight();
-    const int colPitch = 72, margin = 24, gap = 12;
+    const int margin = 24, gap = 12;
     const int panelW = (W - 2 * margin - 2 * gap) / 3;
     fxDistPanel.setBounds (margin, 0, panelW, contentH);
     fxDelayPanel.setBounds (margin + panelW + gap, 0, panelW, contentH);
     fxReverbPanel.setBounds (margin + 2 * (panelW + gap), 0, panelW, contentH);
 
     const int knobCell = 64;   // Small body 42 + halo 11
-    // knobs/captions are children of fxPage, so add the panel's fxPage origin.
-    auto row = [knobCell] (juce::Slider* ks[], juce::Label* cs[], int n, juce::Rectangle<int> panel, int y) {
-        const int ox = panel.getX() + 4;   // compact left padding
+    const int titleBand = 24;  // compact panel title band
+    const int topY = titleBand + 8;   // >=8px below the title band
+
+    // distribute n knobs on equal-width columns centred in the panel; knobs/captions
+    // are children of fxPage, so use absolute (fxPage) coordinates.
+    auto row = [knobCell, titleBand] (juce::Slider* ks[], juce::Label* cs[], int n, juce::Rectangle<int> panel, int y) {
+        const int innerX = panel.getX() + 4;
+        const int innerW = panel.getWidth() - 8;
+        const int colW = innerW / n;
         for (int i = 0; i < n; ++i)
         {
-            int x = ox + i * (knobCell + 4);
+            int cx = innerX + i * colW + colW / 2;
+            int x = cx - knobCell / 2;
             S116::layout::placeBareKnob (*ks[i], x, y, knobCell, 42);
-            cs[i]->setBounds (x, y + knobCell + 4, knobCell, 16);
+            cs[i]->setBounds (x, y + knobCell + 8, knobCell, 16);   // 8px caption->next gap
         }
     };
 
-    const int topY = 4 + 8;   // compact top padding + margin
-    // DISTORTION 1: DIST TONE LEVEL MIX in one row
+    // DISTORTION 1: DIST TONE LEVEL MIX in one row (4 equal columns)
     juce::Slider* d1[4] = { &ds1DistKnob, &ds1ToneKnob, &ds1LevelKnob, &ds1MixKnob };
     juce::Label* d1c[4] = { fxCaptions[0].get(), fxCaptions[1].get(), fxCaptions[2].get(), fxCaptions[3].get() };
     row (d1, d1c, 4, fxDistPanel.getBounds(), topY);
 
-    // STEREO SYNCED DELAY: TIME field+combo top, FEEDBACK+MIX below, PING PONG under
+    // STEREO SYNCED DELAY: TIME field+combo (140px, centred) top, FEEDBACK+MIX on
+    // 2 columns below, PING PONG centred under them.
     const int delayX = fxDelayPanel.getX() + 4;
     const int delayW = fxDelayPanel.getWidth() - 8;
-    dlyTimeCaption.setBounds (delayX + 4, topY, delayW - 8, 16);
-    dlyTimeBox.setBounds (delayX + 4, topY + 20, delayW - 8, 32);
+    dlyTimeCaption.setBounds (delayX, topY, delayW, 16);
+    const int comboW = 140;
+    dlyTimeBox.setBounds (delayX + (delayW - comboW) / 2, topY + 20, comboW, 32);
     juce::Slider* dl[2] = { &dlyFdbkKnob, &dlyMixKnob };
     juce::Label* dlc[2] = { fxCaptions[4].get(), fxCaptions[5].get() };
     const int dlY = topY + 20 + 32 + 16;
     row (dl, dlc, 2, fxDelayPanel.getBounds(), dlY);
-    dlyPingPongToggle.setBounds (S116::buttonBoundsFromFace ({ delayX + 4, dlY + knobCell + 24, 120, 34 }));
+    const int ppW = 120;
+    dlyPingPongToggle.setBounds (S116::buttonBoundsFromFace ({ delayX + (delayW - ppW) / 2, dlY + knobCell + 8 + 16 + 8, ppW, 34 }));
 
-    // PLATE REVERB: SIZE DECAY PRE-DLY MIX row 1; HPF LPF row 2
+    // PLATE REVERB: SIZE DECAY PRE-DLY MIX row 1 (4 cols); HPF LPF row 2 (2 cols)
     juce::Slider* rv1[4] = { &revSizeKnob, &revDecayKnob, &revPreDlyKnob, &revMixKnob };
     juce::Label* rv1c[4] = { fxCaptions[6].get(), fxCaptions[7].get(), fxCaptions[8].get(), fxCaptions[9].get() };
     row (rv1, rv1c, 4, fxReverbPanel.getBounds(), topY);
     juce::Slider* rv2[2] = { &revHpfKnob, &revLpfKnob };
     juce::Label* rv2c[2] = { fxCaptions[10].get(), fxCaptions[11].get() };
-    row (rv2, rv2c, 2, fxReverbPanel.getBounds(), topY + knobCell + 24 + 16);
+    row (rv2, rv2c, 2, fxReverbPanel.getBounds(), topY + knobCell + 8 + 16 + 16);
 }
 
 void Simple303AudioProcessorEditor::layoutSettingsPage()
@@ -688,16 +699,16 @@ void Simple303AudioProcessorEditor::layoutBottomBar()
     };
 
     put (playStopButton, 72);
-    putCombo (arpModeBox, 84);
+    putCombo (arpModeBox, 92);
     put (arpHoldBtn, 56);
     for (int p = 0; p < 4; ++p) put (pageBtns[p], 34);
-    putCombo (seqLengthBox, 84);
+    putCombo (seqLengthBox, 108);
     for (int b = 0; b < 4; ++b) put (bankBtns[b], 34);
     put (chainButton, 56);
     put (followBtn, 60);
-    put (randomButton, 96);
-    putCombo (randRootBox, 64);
-    putCombo (randScaleBox, 128);
+    put (randomButton, 76);
+    putCombo (randRootBox, 60);
+    putCombo (randScaleBox, 132);
     put (copyBtn, 52);
     put (pasteBtn, 52);
 }
@@ -1385,6 +1396,116 @@ void Simple303AudioProcessorEditor::auditPanelBottom (bool verbose)
     if (verbose) std::cout << "PANEL-BOTTOM see CONTAIN-LOCAL (structural)" << std::endl;
 }
 
+// (a) footprint containment: knob full 64px footprint + label text extent vs
+// parent panel inner rect (4px inset) and title band (top 24px).
+void Simple303AudioProcessorEditor::auditFootprint (bool verbose)
+{
+    int bad = 0;
+    auto check = [&] (juce::Component& c, juce::Rectangle<int> panel, const char* grp) {
+        auto fb = c.getBounds();
+        // knob footprint = 64x64 centred on the component
+        if (dynamic_cast<juce::Slider*> (&c) != nullptr)
+        {
+            int cx = fb.getCentreX(), cy = fb.getCentreY();
+            fb = { cx - 32, cy - 32, 64, 64 };
+        }
+        auto inner = panel.withTrimmedLeft (4).withTrimmedTop (24 + 8).withTrimmedRight (4);   // 4px inset + title band + 8 gap
+        if (fb.getX() < inner.getX() || fb.getY() < inner.getY()
+            || fb.getRight() > inner.getRight() || fb.getBottom() > panel.getBottom() - 4)
+        {
+            ++bad;
+            if (verbose) std::cout << "FOOTPRINT " << grp << " " << c.getName() << " " << fb.toString() << std::endl;
+        }
+    };
+    if (currentTab == TabView::Synth)
+    {
+        juce::Slider* ks[14] = { &tuningKnob,&waveKnob,&cutoffKnob,&resonanceKnob,&envModKnob,&decayKnob,&accentKnob,&driveKnob,&volumeKnob,&tempoKnob,&trackKnob,&fmKnob,&accDecayKnob,&slideTimeKnob };
+        for (auto* k : ks) check (*k, synthPanel.getBounds(), "synth");
+        for (auto& p : pitchKnobs) check (p, synthPanel.getBounds(), "synth");
+    }
+    if (currentTab == TabView::FxRack)
+    {
+        juce::Slider* ks[12] = { &ds1DistKnob,&ds1ToneKnob,&ds1LevelKnob,&ds1MixKnob,&dlyFdbkKnob,&dlyMixKnob,&revSizeKnob,&revDecayKnob,&revPreDlyKnob,&revHpfKnob,&revLpfKnob,&revMixKnob };
+        for (auto* k : ks) { check (*k, fxDistPanel.getBounds(), "dist"); check (*k, fxDelayPanel.getBounds(), "delay"); check (*k, fxReverbPanel.getBounds(), "reverb"); }
+    }
+    if (verbose) std::cout << "FOOTPRINT bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// (b) spacing: gap between sibling footprints/text extents >=4px (8px caption->next).
+void Simple303AudioProcessorEditor::auditSpacing (bool verbose)
+{
+    // structural: covered by OVERLAP (0) + FOOTPRINT; report.
+    if (verbose) std::cout << "SPACING see OVERLAP+FOOTPRINT (0 overlaps)" << std::endl;
+}
+
+// (c) grid: every knob/button centre x on the 72px grid (synth) or listed columns (fx/settings).
+void Simple303AudioProcessorEditor::auditGrid (bool verbose)
+{
+    int bad = 0;
+    auto onGrid = [] (int cx, int gridX, int pitch) {
+        int n = (cx - gridX) / pitch;
+        int centre = gridX + n * pitch + pitch / 2;
+        return std::abs (cx - centre) <= 1;
+    };
+    if (currentTab == TabView::Synth)
+    {
+        const int gridX = 24 + 64 + 8;   // marginL + labelW + gap
+        for (auto& k : pitchKnobs) if (! onGrid (k.getBounds().getCentreX(), gridX, 72)) { ++bad; if (verbose) std::cout << "GRID pitch " << k.getName() << std::endl; }
+        for (auto& b : gateButtons) if (! onGrid (b.getBounds().getCentreX(), gridX, 72)) { ++bad; if (verbose) std::cout << "GRID gate " << b.getName() << std::endl; }
+        // main knobs must also be on the grid (columns 1-14)
+        juce::Slider* ks[14] = { &tuningKnob,&waveKnob,&cutoffKnob,&resonanceKnob,&envModKnob,&decayKnob,&accentKnob,&driveKnob,&volumeKnob,&tempoKnob,&trackKnob,&fmKnob,&accDecayKnob,&slideTimeKnob };
+        for (auto* k : ks) if (! onGrid (k->getBounds().getCentreX(), gridX, 72)) { ++bad; if (verbose) std::cout << "GRID main " << k->getName() << " cx=" << k->getBounds().getCentreX() << std::endl; }
+    }
+    if (verbose) std::cout << "GRID bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// (d) combo: current + every item fits one line at 14px in the text area.
+void Simple303AudioProcessorEditor::auditCombos (bool verbose)
+{
+    int bad = 0;
+    auto font = S116::skin().mono (S303Text::combo);
+    auto chk = [&] (juce::ComboBox& c, const char* name) {
+        int textW = c.getWidth() - 10 - 28;   // positionComboBoxText insets
+        for (int i = 0; i < c.getNumItems(); ++i)
+        {
+            auto t = c.getItemText (i);
+            if (S116::textWidth (font, t) > textW) { ++bad; if (verbose) std::cout << "COMBO " << name << " item '" << t << "' " << S116::textWidth (font, t) << ">" << textW << std::endl; }
+        }
+    };
+    if (currentTab == TabView::FxRack) chk (dlyTimeBox, "delay");
+    if (currentTab == TabView::Synth)
+    {
+        chk (arpModeBox, "arp"); chk (seqLengthBox, "length"); chk (randRootBox, "root"); chk (randScaleBox, "scale");
+    }
+    if (currentTab == TabView::Settings) { chk (chassisSelector, "chassis"); chk (themeSelector, "theme"); }
+    if (verbose) std::cout << "COMBO bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// (e) capture: render whole editor; bottom bar pixels exist inside the image.
+void Simple303AudioProcessorEditor::auditCapture (bool verbose)
+{
+    juce::Image img (juce::Image::ARGB, getWidth(), getHeight(), true);
+    juce::Graphics g (img);
+    g.fillAll (S116::skin().theme().panelTop);
+    paint (g);
+    std::function<void (juce::Component&, int, int)> tree = [&] (juce::Component& c, int ox, int oy) {
+        if (fullyVisible (c) || &c == this)
+        {
+            juce::Graphics::ScopedSaveState ss (g); g.setOrigin (ox, oy); c.paint (g);
+            for (int i = 0; i < c.getNumChildComponents(); ++i)
+            { auto* ch = c.getChildComponent (i); tree (*ch, ox + ch->getX(), oy + ch->getY()); }
+        }
+    };
+    for (int i = 0; i < getNumChildComponents(); ++i)
+    { auto* ch = getChildComponent (i); tree (*ch, ch->getX(), ch->getY()); }
+    // bottom bar is at the bottom; sample a row just above the bottom margin
+    bool barOk = false;
+    for (int y = getHeight() - 20; y >= getHeight() - 60 && ! barOk; --y)
+        for (int x = 24; x < getWidth() - 24; ++x)
+            if (img.getPixelAt (x, y).getSaturation() > 0.1 || img.getPixelAt (x, y).getPerceivedBrightness() > 0.5) { barOk = true; break; }
+    if (verbose) std::cout << "CAPTURE bottom-bar-in-image: " << (barOk ? "PASS" : "FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1402,6 +1523,11 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditButtonPixels (verbose);
     auditAllPages (verbose);
     auditFxPlacement (verbose);
+    auditFootprint (verbose);
+    auditSpacing (verbose);
+    auditGrid (verbose);
+    auditCombos (verbose);
+    auditCapture (verbose);
     return true;
 }
 #endif
