@@ -246,6 +246,45 @@ static bool auditStepIndicatorContrast (bool verbose)
     return ok;
 }
 
+// Off-state boundary: the 1 px edge outline vs the panel it sits on must be
+// >= 3:1 in all four chassis themes x six LED colours. The outline is chosen by
+// panel brightness (near-black on light panels, white on dark panels).
+static bool auditStepOffBoundaryContrast (bool verbose)
+{
+    struct ThemeEntry { S116::ThemeId id; const char* name; };
+    const ThemeEntry themes[] = {
+        { S116::ThemeId::GraphiteRed, "Graphite" },
+        { S116::ThemeId::JP8000Blue, "JP-8000 Blue" },
+        { S116::ThemeId::ClassicSilver, "Classic Silver" },
+        { S116::ThemeId::SH101Red, "SH-101 Red" }
+    };
+    struct LedEntry { const char* name; juce::Colour base; };
+    const LedEntry leds[] = {
+        { "Red", juce::Colour (0xffff3047) }, { "Green", juce::Colour (0xff39ff14) },
+        { "Cyan", juce::Colour (0xff00f5d4) }, { "Violet", juce::Colour (0xffc084fc) },
+        { "Amber", juce::Colour (0xffff9e00) }, { "Pink", juce::Colour (0xffff2a85) }
+    };
+    bool ok = true;
+    for (const auto& te : themes)
+        for (const auto& le : leds)
+        {
+            auto t = S116::Theme::make (te.id);
+            t.applyLed (le.base);
+            const auto panel = t.panelTop.interpolatedWith (t.panelBottom, 0.5f);
+            const bool lightPanel = panel.getPerceivedBrightness() > 0.45f;
+            const auto edge = lightPanel ? juce::Colour (0xff14171a) : juce::Colours::white;
+            const double r = contrastRatio (edge, panel);
+            const bool pass = r >= 3.0;
+            if (verbose)
+                std::cout << "STEP OFF-BOUNDARY " << te.name << " / " << le.name
+                          << ": edge " << edge.toDisplayString (false) << " vs panel "
+                          << panel.toDisplayString (false) << " = " << juce::String (r, 2)
+                          << ":1 " << (pass ? "PASS" : "FAIL") << " (min 3.00:1)" << std::endl;
+            ok = ok && pass;
+        }
+    return ok;
+}
+
 static bool auditCompactTextWidths (bool verbose)
 {
     struct Entry { const char* text; int width; };
@@ -668,6 +707,7 @@ public:
         {
             rowLabels[(size_t) r].setText (rowNames[r], juce::dontSendNotification);
             S116::layout::styleField (rowLabels[(size_t) r]);
+            rowLabels[(size_t) r].getProperties().set ("s116Size", 14.0f);
             rowLabels[(size_t) r].setJustificationType (juce::Justification::centredRight);
             rowLabels[(size_t) r].setName (juce::String (rowNames[r]) + " LABEL");
             addAndMakeVisible (rowLabels[(size_t) r]);
@@ -685,7 +725,7 @@ public:
                 addAndMakeVisible (b);
             }
         }
-        setSize (1200, 260);
+        setSize (1244, 260);
     }
 
     void resized() override
@@ -734,6 +774,30 @@ public:
                               << (centreOk ? "PASS" : "FAIL") << std::endl;
                 ok = ok && sizeOk && centreOk;
             }
+
+        // explicit column-16 centre check (the last column must fit and align)
+        {
+            const int colW = 72, x0 = 24, labelW = 64, c = 15;
+            const int colX = x0 + labelW + c * colW;
+            const int colCentre = colX + colW / 2;
+            bool col16Ok = true;
+            for (int r = 0; r < 3; ++r)
+            {
+                const auto& b = steps[(size_t) r][(size_t) c];
+                const bool fits = b.getBounds().getRight() <= getWidth();
+                const bool centre = (b.getBounds().getCentreX() == colCentre);
+                if (verbose)
+                    std::cout << "  COLUMN 16 r" << r << " centre "
+                              << b.getBounds().getCentreX() << " vs " << colCentre << " "
+                              << (centre ? "PASS" : "FAIL") << " fits "
+                              << b.getBounds().getRight() << " <= " << getWidth() << " "
+                              << (fits ? "PASS" : "FAIL") << std::endl;
+                col16Ok = col16Ok && fits && centre;
+            }
+            if (verbose)
+                std::cout << "  COLUMN 16: " << (col16Ok ? "PASS" : "FAIL") << std::endl;
+            ok = ok && col16Ok;
+        }
         return ok;
     }
 
@@ -1000,22 +1064,24 @@ int main (int argc, char** argv)
     if (stepsPreview)
     {
         const bool contrastOk = auditStepIndicatorContrast (true);
+        const bool offBoundaryOk = auditStepOffBoundaryContrast (true);
         StepRowPreview stepComp;
         stepComp.setLookAndFeel (&laf);
         const bool layoutOk = stepComp.audit (true);
         std::cout << (layoutOk ? "STEP LAYOUT PASS" : "STEP LAYOUT FAIL") << std::endl;
         std::cout << (contrastOk ? "STEP CONTRAST PASS" : "STEP CONTRAST FAIL") << std::endl;
+        std::cout << (offBoundaryOk ? "STEP OFF-BOUNDARY PASS" : "STEP OFF-BOUNDARY FAIL") << std::endl;
 
-        PreviewWindow window ("s116-ui v1.6 step preview (3 x 16, 72 px columns)");
+        PreviewWindow window ("s116-ui v1.6.1 step preview (3 x 16, 72 px columns)");
         window.setContentNonOwned (&stepComp, true);
-        window.setContentComponentSize (1200, 260);
+        window.setContentComponentSize (1244, 260);
         window.setVisible (true);
         window.toFront (true);
         std::cout << "Step preview. Close the window to exit." << std::endl;
         juce::MessageManager::getInstance()->runDispatchLoop();
         window.setVisible (false);
         S116::skin().clearResources();
-        return (layoutOk && contrastOk) ? 0 : 1;
+        return (layoutOk && contrastOk && offBoundaryOk) ? 0 : 1;
     }
 
     DummyProcessor processor;

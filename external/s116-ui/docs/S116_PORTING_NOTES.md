@@ -156,3 +156,8 @@ additive guidance; the v1.5.1 code and all existing vendored copies are unchange
   gives 3:1 against both neighbours. Use a two-state lit/off step plus the
   blinking queued state, or accept a dim state below 3:1 against one neighbour;
   do not claim a 3:1 dim where the on/off ratio is under 9:1.
+- v1.6.1: the off-state boundary is a 1 px outline picked by panel brightness
+  (near-black on light panels, white on dark), audited >= 3:1 vs the panel in all
+  4 chassis x 6 LED (6.68:1 to 14.77:1). The on state adds a subtle inner lens glow
+  without changing the on/off contrast. The `--steps` preview is 1244 px wide (all
+  16 columns fit) and audits column 16's centre and fit explicitly.

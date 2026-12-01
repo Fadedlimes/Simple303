@@ -1,4 +1,4 @@
-# S-116 Design System (JUCE) v1.6
+# S-116 Design System (JUCE) v1.6.1
 
 A skeuomorphic hardware-rack look for JUCE plugins: dark matte chassis, machined knobs, ledge buttons with LED strips, LCD dropdowns, red LED readouts. First used in the Simple116 synth. This document lets an LLM agent apply the same look to another plugin without rediscovering the details.
 
@@ -11,6 +11,8 @@ A skeuomorphic hardware-rack look for JUCE plugins: dark matte chassis, machined
 **Changes in v1.5.2:** docs-only; see `S116_PORTING_NOTES.md` for the Simple106 lessons. No code changes.
 
 **Changes in v1.6:** added the opt-in step toggle (`s116Step` / `S116::StepButton`, 34 × 34, one LED lens, no text) and the `placeStepButton` column-alignment helper. Preview `--steps` shows 3 × 16 steps in 72 px columns and prints the on/off contrast for every chassis theme × LED colour. No existing control changes; the four legacy themes and all existing opt-in properties are unchanged.
+
+**Changes in v1.6.1:** step-toggle polish from the first `--steps` screenshot. (a) preview widened to 1244 px so all 16 columns fit, with an explicit column-16 centre/fit audit; (b) off-state boundary is a 1 px outline chosen by panel brightness (near-black `14171a` on light panels, white on dark) audited ≥ 3:1 vs the panel in all 4 chassis × 6 LED (measured 6.68:1 to 14.77:1); (c) subtle inner lens glow added to the on state (on/off contrast unchanged, 4.60:1 to 9.77:1); (d) preview row labels at 14 px. No API change.
 
 **Changes in v1.5.1:** opt-in label type properties (`s116NoShadow`, `s116NoKerning`, `s116Size`, `s116AutoContrast`, `s116OnDark`, `s116IntegerText`) and a `--type` preview that measures Classic Silver, Graphite and Metaphysical Black with variants A–E, contrast ratios, and ENV MOD in a 64 px cell. Defaults are unchanged.
 
@@ -235,10 +237,13 @@ widget) for a **34 × 34** component that draws a single LED lens and **no text*
 It is a latching toggle: `setClickingTogglesState(true)`.
 
 * **Face:** the full component inset 3 px on every side (28 × 28 lens inside 34 × 34),
-  radius 4, with a 1 px black ring behind it.
+  radius 4, with a 1 px boundary outline and a 1 px black ring behind it. The boundary
+  outline is chosen by panel brightness (near-black `14171a` on light panels, white on
+  dark) so the off-state edge is at least 3:1 against the panel (v1.6.1).
 * **Off:** `ledOff` lens with a dark 1 px top line.
 * **On:** `ledOn` lens with two soft glow layers (alpha 0.12 expanded (5, 4) and 0.22
-  expanded (2.5, 2)), matching the ledge-button LED strip glow.
+  expanded (2.5, 2)) plus a subtle inner lens glow (v1.6.1); on/off contrast is
+  unchanged (4.60:1 to 9.77:1).
 * **Hover:** white 0.05 overlay. **Pressed / on:** lens moves down 2 px, overlay black
   0.20 plus a 6 px dark inner shadow at the top, as the ledge button.
 * **Contrast:** `ledOn` vs `ledOff` is at least 3:1 in all four chassis themes and all
