@@ -170,8 +170,14 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
         pKnob.onValueChange = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].note = static_cast<int> (pitchKnobs[i].getValue());
+            noteTexts[i] = midiNoteToName (static_cast<int> (pitchKnobs[i].getValue())); notePlates[i].setLines ({ noteTexts[i] }, 14.0f);
         };
         synthPage.addAndMakeVisible (pKnob);
+
+        auto& plate = notePlates[i];
+        noteTexts[i] = midiNoteToName (static_cast<int> (pitchKnobs[i].getValue())); plate.setLines ({ noteTexts[i] }, 14.0f);
+        plate.setInterceptsMouseClicks (false, false);
+        synthPage.addAndMakeVisible (plate);
 
         auto& gBtn = gateButtons[i];
         gBtn.setComponentID ("seq_gate");
@@ -575,7 +581,7 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     // remainder is left below the last row (no huge empty band at the bottom).
     const int baseGap = 16;
     const int mainRowH = 8 + 64 + 4 + 16;         // title gap + knob + gap + caption
-    const int pitchCellH = 64 + 5 + 16;           // knob + gap + plate
+    const int pitchCellH = 64 + 4 + 18;           // knob + gap + plate
     const int stepRowH = 40;                       // 34 face + 6 gap
     const int baseContent = 4 + mainRowH + baseGap + pitchCellH + 12 + 6
                           + 3 * stepRowH + 2 * baseGap;
@@ -590,6 +596,8 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     {
         int colX = gridX + i * colPitch;
         S116::layout::placeBareKnob (pitchKnobs[i], colX, pitchY, colPitch, 42);
+        // note-name plate under the knob, on the grid column, 4px padding inside
+        notePlates[i].setBounds (colX + 4, pitchY + 64 + 4, colPitch - 8, 18);
         centres.push_back (colX + colPitch / 2);
     }
     stepLeds.setColumns (centres, 28);
@@ -773,6 +781,7 @@ void Simple303AudioProcessorEditor::refreshUiFromProcessor()
         int stepIdx = currentViewPage * 16 + i;
         const auto& step = audioProcessor.patterns[currentEditPattern][stepIdx];
         pitchKnobs[i].setValue (step.note, juce::dontSendNotification);
+        noteTexts[i] = midiNoteToName (step.note); notePlates[i].setLines ({ noteTexts[i] }, 14.0f);
         gateButtons[i].setToggleState (step.gate, juce::dontSendNotification);
         accentButtons[i].setToggleState (step.accent, juce::dontSendNotification);
         slideButtons[i].setToggleState (step.slide, juce::dontSendNotification);
@@ -1613,6 +1622,27 @@ void Simple303AudioProcessorEditor::auditGesture (bool verbose)
     if (verbose) std::cout << "GESTURE " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
+// Note plates: grid-aligned, widest string fits with 4px padding, mono >=14.
+void Simple303AudioProcessorEditor::auditNotePlates (bool verbose)
+{
+    if (currentTab != TabView::Synth) return;
+    const int gridX = 24 + 64 + 8;
+    auto font = S116::skin().mono (14.0f);
+    int bad = 0;
+    for (int i = 0; i < 16; ++i)
+    {
+        auto& p = notePlates[i];
+        int cx = p.getBounds().getCentreX();
+        int colCentre = gridX + i * 72 + 36;
+        bool grid = std::abs (cx - colCentre) <= 1;
+        // widest string in this plate must fit with 4px padding each side
+        int textW = (int) std::ceil (S116::textWidth (font, noteTexts[i]));
+        bool fit = textW + 8 <= p.getWidth();
+        if (! grid || ! fit) { ++bad; if (verbose) std::cout << "NOTEPLATE " << i << " grid=" << grid << " fit=" << fit << " w=" << p.getWidth() << " textW=" << textW << std::endl; }
+    }
+    if (verbose) std::cout << "NOTEPLATE bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1637,6 +1667,7 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditCapture (verbose);
     auditTextSize (verbose);
     auditGesture (verbose);
+    auditNotePlates (verbose);
     return true;
 }
 #endif

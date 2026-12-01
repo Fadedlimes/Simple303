@@ -125,6 +125,8 @@ private:
 
     // ---- 16 sequencer pitch knobs + 3x16 step buttons ----
     std::array<juce::Slider, 16> pitchKnobs;
+    std::array<S116::LcdText, 16> notePlates;
+    std::array<juce::String, 16> noteTexts;
     std::array<S116::StepButton, 16> gateButtons;
     std::array<S116::StepButton, 16> accentButtons;
     std::array<S116::StepButton, 16> slideButtons;
@@ -200,6 +202,7 @@ private:
     void auditCapture (bool verbose);
     void auditTextSize (bool verbose);
     void auditGesture (bool verbose);
+    void auditNotePlates (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }
