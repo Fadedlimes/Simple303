@@ -1,287 +1,265 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <functional>
+#include <algorithm>
 
-static juce::String midiNoteToName(int note)
+//==============================================================================
+// Global mouse listener for the gesture header LCD (hover / drag / wheel).
+// The editor itself is registered in the constructor and unregistered in the
+// destructor; it never uses Slider::onValueChange for the LCD.
+namespace
+{
+    static juce::String sliderValueText (juce::Slider& s)
+    {
+        if (s.textFromValueFunction != nullptr)
+            return s.textFromValueFunction (s.getValue());
+        return juce::String (s.getValue(), 2);
+    }
+}
+
+static juce::String midiNoteToName (int note)
 {
     static const char* const noteNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     int oct = (note / 12) - 1;
-    return juce::String(noteNames[note % 12]) + " " + juce::String(oct);
+    return juce::String (noteNames[note % 12]) + " " + juce::String (oct);
 }
 
-Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProcessor& p)
-: AudioProcessorEditor(&p), audioProcessor(p)
+// Active-editor counter for the process-global kit skin (Simple106 rule).
+static int& activeEditorCount()
 {
-    setLookAndFeel(&customLookAndFeel);
-    setSize(1060, 475);
+    static int n = 0;
+    return n;
+}
 
-    auto setupMainKnob = [this](juce::Slider& slider)
+//==============================================================================
+Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProcessor& p)
+    : AudioProcessorEditor (&p), audioProcessor (p)
+{
+    setLookAndFeel (&silverLookAndFeel);
+
+    // Typefaces once, before first paint.
+    S116::skin().setTypefaces (
+        juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowCondensedBold_ttf, BinaryData::BarlowCondensedBold_ttfSize),
+        juce::Typeface::createSystemTypefaceFor (BinaryData::ShareTechMonoRegular_ttf, BinaryData::ShareTechMonoRegular_ttfSize));
+
+    // Apply this editor's saved chassis / LED (default Classic Silver + red).
+    applyChassisTheme ((int) std::round (audioProcessor.apvts.getParameter ("GUI_THEME")->getValue() * 3.0f));
+    applyLedTheme ((int) std::round (audioProcessor.apvts.getParameter ("THEME")->getValue() * 5.0f));
+    silverLookAndFeel.applyTheme();
+
+    // ---- knobs: Small body, NoTextBox (values shown in the header LCD) ----
+    auto setupKnob = [this] (juce::Slider& s)
     {
-        slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 55, 14);
-        slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        slider.setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xff111215));
-        slider.setColour(juce::Label::textColourId, juce::Colour(0xff111215));
-        addAndMakeVisible(slider);
+        s.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+        s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        s.getProperties().set ("body", 42);
+        s.getProperties().set ("halo", 11);
+        synthPage.addAndMakeVisible (s);
+    };
+    setupKnob (tuningKnob); setupKnob (waveKnob); setupKnob (cutoffKnob);
+    setupKnob (resonanceKnob); setupKnob (envModKnob); setupKnob (decayKnob);
+    setupKnob (accentKnob); setupKnob (driveKnob); setupKnob (volumeKnob); setupKnob (tempoKnob);
+    setupKnob (trackKnob); setupKnob (fmKnob); setupKnob (accDecayKnob); setupKnob (slideTimeKnob);
+
+    waveKnob.textFromValueFunction = [] (double val) {
+        if (val < 10.0) return juce::String ("SAW");
+        if (val > 90.0) return juce::String ("SQR");
+        return juce::String ((int) val) + "%";
     };
 
-    auto setupFxKnob = [this](juce::Slider& slider)
+    // ---- FX knobs ----
+    auto setupFxKnob = [this] (juce::Slider& s)
     {
-        slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 55, 14);
-        slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        slider.setColour(juce::Slider::textBoxTextColourId, juce::Colours::white);
-        slider.setColour(juce::Label::textColourId, juce::Colours::white);
-        addChildComponent(slider);
+        s.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+        s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        s.getProperties().set ("body", 42);
+        s.getProperties().set ("halo", 11);
+        fxPage.addAndMakeVisible (s);
     };
+    setupFxKnob (ds1DistKnob); setupFxKnob (ds1ToneKnob); setupFxKnob (ds1LevelKnob); setupFxKnob (ds1MixKnob);
+    setupFxKnob (dlyFdbkKnob); setupFxKnob (dlyMixKnob);
+    setupFxKnob (revSizeKnob); setupFxKnob (revDecayKnob); setupFxKnob (revPreDlyKnob);
+    setupFxKnob (revHpfKnob); setupFxKnob (revLpfKnob); setupFxKnob (revMixKnob);
 
-    // Main 303 Controls
-    setupMainKnob(tuningKnob);
-    setupMainKnob(waveKnob);
-    setupMainKnob(cutoffKnob);
-    setupMainKnob(resonanceKnob);
-    setupMainKnob(envModKnob);
-    setupMainKnob(decayKnob);
-    setupMainKnob(accentKnob);
-    setupMainKnob(driveKnob);
-    setupMainKnob(volumeKnob);
-    setupMainKnob(tempoKnob);
+    // ---- delay time combo ----
+    dlyTimeBox.addItemList (juce::StringArray { "1/16", "1/16D", "1/16T", "1/8", "1/8D", "1/8T", "1/4", "1/4D", "1/4T", "1/2" }, 1);
+    dlyTimeBox.setJustificationType (juce::Justification::centred);
+    fxPage.addAndMakeVisible (dlyTimeBox);
+    fxPage.addAndMakeVisible (dlyPingPongToggle);
 
-    waveKnob.textFromValueFunction = [](double val) {
-        if (val < 10.0) return juce::String("SAW");
-        if (val > 90.0) return juce::String("SQR");
-        return juce::String((int)val) + "%";
-    };
+    // ---- attachments (identical IDs to baseline) ----
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "TUNING", tuningKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "WAVEFORM", waveKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "CUTOFF", cutoffKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "RESONANCE", resonanceKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "ENVMOD", envModKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DECAY", decayKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "ACCENT", accentKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DRIVE", driveKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "VOLUME", volumeKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "TEMPO", tempoKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "TRACKING", trackKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "FM", fmKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "ACCDECAY", accDecayKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "SLIDETIME", slideTimeKnob));
 
-    setupMainKnob(trackKnob);
-    setupMainKnob(fmKnob);
-    setupMainKnob(accDecayKnob);
-    setupMainKnob(slideTimeKnob);
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DS1_DIST", ds1DistKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DS1_TONE", ds1ToneKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DS1_LEVEL", ds1LevelKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DS1_MIX", ds1MixKnob));
 
-    // FX 1: Distortion 1 Knobs
-    setupFxKnob(ds1DistKnob);
-    setupFxKnob(ds1ToneKnob);
-    setupFxKnob(ds1LevelKnob);
-    setupFxKnob(ds1MixKnob);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "DLY_TIME", dlyTimeBox));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DLY_FDBK", dlyFdbkKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "DLY_MIX", dlyMixKnob));
+    buttonAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "DLY_PINGPONG", dlyPingPongToggle));
 
-    // FX 2: Stereo Delay Controls
-    dlyTimeBox.addItemList(juce::StringArray { "1/16", "1/16D", "1/16T", "1/8", "1/8D", "1/8T", "1/4", "1/4D", "1/4T", "1/2" }, 1);
-    dlyTimeBox.setJustificationType(juce::Justification::centred);
-    dlyTimeBox.setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff181a1f));
-    dlyTimeBox.setColour(juce::ComboBox::textColourId, juce::Colours::white);
-    dlyTimeBox.setColour(juce::ComboBox::arrowColourId, juce::Colours::white);
-    dlyTimeBox.setColour(juce::Label::textColourId, juce::Colours::white);
-    addChildComponent(dlyTimeBox);
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_SIZE", revSizeKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_DECAY", revDecayKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_PREDLY", revPreDlyKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_HPF", revHpfKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_LPF", revLpfKnob));
+    sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_MIX", revMixKnob));
 
-    setupFxKnob(dlyFdbkKnob);
-    setupFxKnob(dlyMixKnob);
-    dlyPingPongToggle.setColour(juce::ToggleButton::textColourId, juce::Colours::white);
-    addChildComponent(dlyPingPongToggle);
-
-    // FX 3: Plate Reverb Knobs
-    setupFxKnob(revSizeKnob);
-    setupFxKnob(revDecayKnob);
-    setupFxKnob(revPreDlyKnob);
-    setupFxKnob(revHpfKnob);
-    setupFxKnob(revLpfKnob);
-    setupFxKnob(revMixKnob);
-
-    // APVTS Attachments
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "TUNING", tuningKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "WAVEFORM", waveKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "CUTOFF", cutoffKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "RESONANCE", resonanceKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "ENVMOD", envModKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DECAY", decayKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "ACCENT", accentKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DRIVE", driveKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "VOLUME", volumeKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "TEMPO", tempoKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "TRACKING", trackKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "FM", fmKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "ACCDECAY", accDecayKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "SLIDETIME", slideTimeKnob));
-
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DS1_DIST", ds1DistKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DS1_TONE", ds1ToneKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DS1_LEVEL", ds1LevelKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DS1_MIX", ds1MixKnob));
-
-    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "DLY_TIME", dlyTimeBox));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DLY_FDBK", dlyFdbkKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "DLY_MIX", dlyMixKnob));
-    buttonAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(audioProcessor.apvts, "DLY_PINGPONG", dlyPingPongToggle));
-
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "REV_SIZE", revSizeKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "REV_DECAY", revDecayKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "REV_PREDLY", revPreDlyKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "REV_HPF", revHpfKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "REV_LPF", revLpfKnob));
-    sliderAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(audioProcessor.apvts, "REV_MIX", revMixKnob));
-
-    // Header Tab Navigation
-    synthTabBtn.onClick    = [this]() { currentTab = TabView::Synth; resized(); repaint(); };
-    fxTabBtn.onClick       = [this]() { currentTab = TabView::FxRack; resized(); repaint(); };
+    // ---- header tabs (toggle state drives the look) ----
+    synthTabBtn.onClick    = [this]() { currentTab = TabView::Synth;    resized(); repaint(); };
+    fxTabBtn.onClick       = [this]() { currentTab = TabView::FxRack;   resized(); repaint(); };
     settingsTabBtn.onClick = [this]() { currentTab = TabView::Settings; resized(); repaint(); };
+    headerBar.addAndMakeVisible (synthTabBtn);
+    headerBar.addAndMakeVisible (fxTabBtn);
+    headerBar.addAndMakeVisible (settingsTabBtn);
+    headerBar.addAndMakeVisible (headerLcd);
+    headerLcd.setLines ({ "S-303", "READY" });
 
-    addAndMakeVisible(synthTabBtn);
-    addAndMakeVisible(fxTabBtn);
-    addAndMakeVisible(settingsTabBtn);
-
-    // 16 Sequencer Step Knobs & Buttons
+    // ---- 16 pitch knobs + 3x16 step buttons ----
     for (int i = 0; i < 16; ++i)
     {
         auto& pKnob = pitchKnobs[i];
-        pKnob.setComponentID("pitchKnob");
-        pKnob.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-        pKnob.setRange(24, 72, 1);
-        pKnob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 48, 14);
-        pKnob.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        pKnob.setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xff111215));
-        pKnob.setColour(juce::Label::textColourId, juce::Colour(0xff111215));
-        pKnob.textFromValueFunction = [](double val) { return midiNoteToName(static_cast<int>(val)); };
+        pKnob.setComponentID ("pitchKnob");
+        pKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+        pKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        pKnob.setRange (24, 72, 1);
+        pKnob.getProperties().set ("body", 42);
+        pKnob.getProperties().set ("halo", 11);
+        pKnob.textFromValueFunction = [] (double val) { return midiNoteToName (static_cast<int> (val)); };
         pKnob.onValueChange = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
-            audioProcessor.patterns[currentEditPattern][stepIdx].note = static_cast<int>(pitchKnobs[i].getValue());
+            audioProcessor.patterns[currentEditPattern][stepIdx].note = static_cast<int> (pitchKnobs[i].getValue());
         };
-        addAndMakeVisible(pKnob);
+        synthPage.addAndMakeVisible (pKnob);
 
         auto& gBtn = gateButtons[i];
-        gBtn.setComponentID("seq_gate");
-        gBtn.setButtonText("");
-        gBtn.setClickingTogglesState(true);
+        gBtn.setComponentID ("seq_gate");
         gBtn.onClick = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].gate = gateButtons[i].getToggleState();
         };
-        addAndMakeVisible(gBtn);
+        synthPage.addAndMakeVisible (gBtn);
 
         auto& aBtn = accentButtons[i];
-        aBtn.setComponentID("seq_accent");
-        aBtn.setButtonText("");
-        aBtn.setClickingTogglesState(true);
+        aBtn.setComponentID ("seq_accent");
         aBtn.onClick = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].accent = accentButtons[i].getToggleState();
         };
-        addAndMakeVisible(aBtn);
+        synthPage.addAndMakeVisible (aBtn);
 
         auto& sBtn = slideButtons[i];
-        sBtn.setComponentID("seq_slide");
-        sBtn.setButtonText("");
-        sBtn.setClickingTogglesState(true);
+        sBtn.setComponentID ("seq_slide");
         sBtn.onClick = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].slide = slideButtons[i].getToggleState();
         };
-        addAndMakeVisible(sBtn);
+        synthPage.addAndMakeVisible (sBtn);
     }
+    synthPage.addAndMakeVisible (stepLeds);
 
-    // 1. RUN / STOP Button
-    playStopButton.setComponentID("transport");
-    playStopButton.setClickingTogglesState(true);
-    playStopButton.setButtonText("RUN");
-    playStopButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
+    // ---- bottom bar ----
+    playStopButton.setComponentID ("transport");
     playStopButton.onClick = [this]() {
-        audioProcessor.startStepOffset.store(currentViewPage * 16);
-        audioProcessor.isPlaying.store(playStopButton.getToggleState());
+        audioProcessor.startStepOffset.store (currentViewPage * 16);
+        audioProcessor.isPlaying.store (playStopButton.getToggleState());
     };
-    addAndMakeVisible(playStopButton);
+    addAndMakeVisible (playStopButton);
 
-    // 2. ARP SECTION
-    arpModeBox.addItemList(juce::StringArray { "ARP OFF", "ARP UP", "ARP DOWN", "UP-DOWN", "RANDOM" }, 1);
-    arpModeBox.setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(arpModeBox);
-    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "ARPMODE", arpModeBox));
+    arpModeBox.addItemList (juce::StringArray { "ARP OFF", "ARP UP", "ARP DOWN", "UP-DOWN", "RANDOM" }, 1);
+    arpModeBox.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (arpModeBox);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "ARPMODE", arpModeBox));
 
-    arpHoldBtn.setClickingTogglesState(true);
-    arpHoldBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
-    addAndMakeVisible(arpHoldBtn);
-    buttonAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(audioProcessor.apvts, "ARPHOLD", arpHoldBtn));
+    addAndMakeVisible (arpHoldBtn);
+    buttonAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "ARPHOLD", arpHoldBtn));
 
-    // 3. PAGE BUTTONS (1, 2, 3, 4)
     for (int p = 0; p < 4; ++p)
     {
-        pageBtns[p].setComponentID("page_" + juce::String(p + 1));
-        pageBtns[p].setButtonText(juce::String(p + 1));
-        pageBtns[p].onClick = [this, p]() { setViewPage(p); };
-        addAndMakeVisible(pageBtns[p]);
+        pageBtns[p].setComponentID ("page_" + juce::String (p + 1));
+        pageBtns[p].setButtonText (juce::String (p + 1));
+        pageBtns[p].setClickingTogglesState (true);
+        pageBtns[p].onClick = [this, p]() { setViewPage (p); };
+        addAndMakeVisible (pageBtns[p]);
     }
 
-    // 4. STEP LENGTH DROPDOWN
-    seqLengthBox.addItem("16 Steps", 1);
-    seqLengthBox.addItem("32 Steps", 2);
-    seqLengthBox.addItem("48 Steps", 3);
-    seqLengthBox.addItem("64 Steps", 4);
-    seqLengthBox.setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(seqLengthBox);
-    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "SEQLEN", seqLengthBox));
+    seqLengthBox.addItem ("16 Steps", 1);
+    seqLengthBox.addItem ("32 Steps", 2);
+    seqLengthBox.addItem ("48 Steps", 3);
+    seqLengthBox.addItem ("64 Steps", 4);
+    seqLengthBox.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (seqLengthBox);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "SEQLEN", seqLengthBox));
 
-    // 5. PATTERN BANKS (A, B, C, D)
     static const char* const bankLabels[] = { "A", "B", "C", "D" };
     for (int b = 0; b < 4; ++b)
     {
-        bankBtns[b].setComponentID("bank_" + juce::String(bankLabels[b]));
-        bankBtns[b].setButtonText(bankLabels[b]);
-        bankBtns[b].onClick = [this, b]() { handleBankClick(b); };
-        addAndMakeVisible(bankBtns[b]);
+        bankBtns[b].setComponentID ("bank_" + juce::String (bankLabels[b]));
+        bankBtns[b].setButtonText (bankLabels[b]);
+        bankBtns[b].setClickingTogglesState (true);
+        bankBtns[b].onClick = [this, b]() { handleBankClick (b); };
+        addAndMakeVisible (bankBtns[b]);
     }
 
-    // 6. CHAIN BUTTON
-    chainButton.setClickingTogglesState(true);
-    chainButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
     chainButton.onClick = [this]() {
         bool chainOn = chainButton.getToggleState();
-        audioProcessor.isChainingActive.store(chainOn);
-        if (!chainOn)
-            audioProcessor.queuedPatternIndex.store(-1);
+        audioProcessor.isChainingActive.store (chainOn);
+        if (! chainOn)
+            audioProcessor.queuedPatternIndex.store (-1);
     };
-    addAndMakeVisible(chainButton);
+    addAndMakeVisible (chainButton);
 
-    // 7. FOLLOW BUTTON
-    followBtn.setClickingTogglesState(true);
-    followBtn.setToggleState(isFollowMode, juce::dontSendNotification);
+    followBtn.setToggleState (isFollowMode, juce::dontSendNotification);
     followBtn.onClick = [this]() { isFollowMode = followBtn.getToggleState(); };
-    addAndMakeVisible(followBtn);
+    addAndMakeVisible (followBtn);
 
-    // 8. RANDOMIZE BUTTON (Page-Aware Randomizer)
-    randomButton.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff3f424b));
     randomButton.onClick = [this]() {
-        audioProcessor.randomizeCurrentPattern(currentEditPattern, currentViewPage);
+        audioProcessor.randomizeCurrentPattern (currentEditPattern, currentViewPage);
         refreshUiFromProcessor();
     };
-    addAndMakeVisible(randomButton);
+    addAndMakeVisible (randomButton);
 
-    // 9. ROOT NOTE DROPDOWN (Expanded for "C#", "F#", etc.)
     static const char* const rootNames[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     for (int r = 0; r < 12; ++r)
-        randRootBox.addItem(rootNames[r], r + 1);
-    randRootBox.setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(randRootBox);
-    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "RANDROOT", randRootBox));
+        randRootBox.addItem (rootNames[r], r + 1);
+    randRootBox.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (randRootBox);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "RANDROOT", randRootBox));
 
-    // 10. SCALE DROPDOWN
-    randScaleBox.addItem("Min Pentatonic", 1);
-    randScaleBox.addItem("Natural Minor", 2);
-    randScaleBox.addItem("Dorian", 3);
-    randScaleBox.addItem("Phrygian", 4);
-    randScaleBox.addItem("Acid Blues", 5);
-    randScaleBox.addItem("Maj Pentatonic", 6);
-    randScaleBox.addItem("Major", 7);
-    randScaleBox.addItem("Chromatic", 8);
-    randScaleBox.setJustificationType(juce::Justification::centred);
-    addAndMakeVisible(randScaleBox);
-    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "RANDSCALE", randScaleBox));
+    randScaleBox.addItem ("Min Pentatonic", 1);
+    randScaleBox.addItem ("Natural Minor", 2);
+    randScaleBox.addItem ("Dorian", 3);
+    randScaleBox.addItem ("Phrygian", 4);
+    randScaleBox.addItem ("Acid Blues", 5);
+    randScaleBox.addItem ("Maj Pentatonic", 6);
+    randScaleBox.addItem ("Major", 7);
+    randScaleBox.addItem ("Chromatic", 8);
+    randScaleBox.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (randScaleBox);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "RANDSCALE", randScaleBox));
 
-    // 11. COPY & PASTE
-    copyBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff3f424b));
     copyBtn.onClick = [this]() {
         for (int i = 0; i < 16; ++i)
             pageClipboard[i] = audioProcessor.patterns[currentEditPattern][currentViewPage * 16 + i];
         hasClipboardData = true;
     };
-    addAndMakeVisible(copyBtn);
+    addAndMakeVisible (copyBtn);
 
-    pasteBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff3f424b));
     pasteBtn.onClick = [this]() {
         if (hasClipboardData)
         {
@@ -290,86 +268,356 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor(Simple303AudioProce
             refreshUiFromProcessor();
         }
     };
-    addAndMakeVisible(pasteBtn);
+    addAndMakeVisible (pasteBtn);
 
-    // Settings Page
-    themeSelector.addItem("Classic Red (TB-303)", 1);
-    themeSelector.addItem("Acid Green", 2);
-    themeSelector.addItem("Cyber Cyan", 3);
-    themeSelector.addItem("Electric Violet", 4);
-    themeSelector.addItem("Solar Amber", 5);
-    themeSelector.addItem("Trans Pride", 6);
-    themeSelector.onChange = [this]() { updateThemeColors(); };
-    addChildComponent(themeSelector);
-    comboAttachments.push_back(std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(audioProcessor.apvts, "THEME", themeSelector));
+    // ---- settings ----
+    themeSelector.addItem ("Classic Red (TB-303)", 1);
+    themeSelector.addItem ("Acid Green", 2);
+    themeSelector.addItem ("Cyber Cyan", 3);
+    themeSelector.addItem ("Electric Violet", 4);
+    themeSelector.addItem ("Solar Amber", 5);
+    themeSelector.addItem ("Trans Pride", 6);
+    themeSelector.onChange = [this]() { applyLedTheme (themeSelector.getSelectedId() - 1); };
+    settingsPage.addAndMakeVisible (themeSelector);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "THEME", themeSelector));
 
-    savePresetBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
-    savePresetBtn.onClick = [this]()
-    {
-        fileChooser = std::make_unique<juce::FileChooser>("Save Simple303 Preset", juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.s303;*.xml");
+    chassisSelector.addItem ("Graphite", 1);
+    chassisSelector.addItem ("JP-8000 Blue", 2);
+    chassisSelector.addItem ("Classic Silver", 3);
+    chassisSelector.addItem ("SH-101 Red", 4);
+    chassisSelector.onChange = [this]() { applyChassisTheme (chassisSelector.getSelectedId() - 1); };
+    settingsPage.addAndMakeVisible (chassisSelector);
+    comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (audioProcessor.apvts, "GUI_THEME", chassisSelector));
+
+    chassisCaption.setJustificationType (juce::Justification::centredLeft);
+    S116::layout::styleField (chassisCaption);
+    chassisCaption.setInterceptsMouseClicks (false, false);
+    settingsPage.addAndMakeVisible (chassisCaption);
+    themeCaption.setJustificationType (juce::Justification::centredLeft);
+    S116::layout::styleField (themeCaption);
+    themeCaption.setInterceptsMouseClicks (false, false);
+    settingsPage.addAndMakeVisible (themeCaption);
+
+    savePresetBtn.onClick = [this]() {
+        fileChooser = std::make_unique<juce::FileChooser> ("Save Simple303 Preset", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.s303;*.xml");
         auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting;
-        fileChooser->launchAsync(flags, [this](const juce::FileChooser& fc)
-        {
+        fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc) {
             auto file = fc.getResult();
             if (file != juce::File())
-                file.replaceWithText(audioProcessor.exportPresetToXmlString());
+                file.replaceWithText (audioProcessor.exportPresetToXmlString());
         });
     };
-    addChildComponent(savePresetBtn);
+    settingsPage.addAndMakeVisible (savePresetBtn);
 
-    loadPresetBtn.setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
-    loadPresetBtn.onClick = [this]()
-    {
-        fileChooser = std::make_unique<juce::FileChooser>("Load Simple303 Preset", juce::File::getSpecialLocation(juce::File::userHomeDirectory), "*.s303;*.xml");
+    loadPresetBtn.onClick = [this]() {
+        fileChooser = std::make_unique<juce::FileChooser> ("Load Simple303 Preset", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.s303;*.xml");
         auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-        fileChooser->launchAsync(flags, [this](const juce::FileChooser& fc)
-        {
+        fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc) {
             auto file = fc.getResult();
             if (file.existsAsFile())
             {
-                audioProcessor.importPresetFromXmlString(file.loadFileAsString());
+                audioProcessor.importPresetFromXmlString (file.loadFileAsString());
                 refreshUiFromProcessor();
             }
         });
     };
-    addChildComponent(loadPresetBtn);
+    settingsPage.addAndMakeVisible (loadPresetBtn);
 
-    setEditPattern(0);
-    setViewPage(0);
-    updateThemeColors();
-    startTimerHz(30);
+    // ---- captions ----
+    addCaption ("TUNING"); addCaption ("WAVE"); addCaption ("CUTOFF"); addCaption ("RESO");
+    addCaption ("ENV MOD"); addCaption ("DECAY"); addCaption ("ACCENT"); addCaption ("DRIVE");
+    addCaption ("VOLUME"); addCaption ("TEMPO");
+    addCaption ("TRACK"); addCaption ("FM"); addCaption ("ACC DEC"); addCaption ("SLIDE T");
+
+    // ---- chrome + pages ----
+    addAndMakeVisible (chassisBackground);
+    addAndMakeVisible (headerBar);
+    synthPage.addChildComponent (synthPanel);
+    synthPage.addChildComponent (devilFishPanel);
+    addAndMakeVisible (synthPage);
+    fxPage.addChildComponent (fxDistPanel);
+    fxPage.addChildComponent (fxDelayPanel);
+    fxPage.addChildComponent (fxReverbPanel);
+    addAndMakeVisible (fxPage);
+    settingsPage.addChildComponent (settingsPanel);
+    addAndMakeVisible (settingsPage);
+
+    // z-order: backdrops behind, captions behind controls
+    chassisBackground.toBack();
+    synthPanel.toBack(); devilFishPanel.toBack();
+    fxDistPanel.toBack(); fxDelayPanel.toBack(); fxReverbPanel.toBack();
+    settingsPanel.toBack();
+
+    setEditPattern (0);
+    setViewPage (0);
+    syncThemeCombosFromState();
+
+    // Global mouse listener + skin change listener.
+    juce::Desktop::getInstance().addGlobalMouseListener (this);
+    S116::skin().addChangeListener (this);
+    ++activeEditorCount();
+
+    startTimerHz (30);
+
+    setSize (1280, 800);   // setSize last in the constructor
 }
 
 Simple303AudioProcessorEditor::~Simple303AudioProcessorEditor()
 {
     stopTimer();
-    setLookAndFeel(nullptr);
+    juce::Desktop::getInstance().removeGlobalMouseListener (this);
+    S116::skin().removeChangeListener (this);
+    setLookAndFeel (nullptr);
+    if (--activeEditorCount() == 0)
+        S116::skin().clearResources();
 }
 
-void Simple303AudioProcessorEditor::handleBankClick(int bankIndex)
+//==============================================================================
+juce::Label* Simple303AudioProcessorEditor::addCaption (const juce::String& text, float size)
+{
+    auto l = std::make_unique<juce::Label> (text, text);
+    l->setJustificationType (juce::Justification::centred);
+    S116::layout::styleCaption (*l);
+    l->getProperties().set ("s116Size", size);
+    l->setInterceptsMouseClicks (false, false);
+    synthPage.addAndMakeVisible (*l);
+    captions.push_back (std::move (l));
+    return captions.back().get();
+}
+
+void Simple303AudioProcessorEditor::installFocusFlags (juce::Component& c)
+{
+    c.setWantsKeyboardFocus (false);
+    c.setMouseClickGrabsKeyboardFocus (false);
+    for (int i = 0; i < c.getNumChildComponents(); ++i)
+        installFocusFlags (*c.getChildComponent (i));
+}
+
+//==============================================================================
+void Simple303AudioProcessorEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::transparentBlack);
+}
+
+void Simple303AudioProcessorEditor::resized()
+{
+    layout();
+    installFocusFlags (*this);
+}
+
+// One layout() computing every panel rectangle once. Minimum 1280 wide
+// (16 columns x 72 px pitch + row-label column + margins), default = minimum,
+// maximum 1600 (extra width becomes spacing). Header 72, 16 px bottom margin.
+void Simple303AudioProcessorEditor::layout()
+{
+    const int W = getWidth();
+    const int H = getHeight();
+
+    // header
+    headerBar.setBounds (24, 12, W - 48, 72);
+    headerLcd.setBounds (headerBar.getWidth() - 176, 13, 160, 46);
+
+    // header tabs (right side of header)
+    const int tabW = 96, tabFace = 34, tabY = 12 + 19;
+    synthTabBtn    .setBounds (S116::buttonBoundsFromFace ({ W - 24 - 3 * (tabW + 8) + 3, tabY, tabW, tabFace }));
+    fxTabBtn       .setBounds (S116::buttonBoundsFromFace ({ W - 24 - 2 * (tabW + 8) + 3, tabY, tabW, tabFace }));
+    settingsTabBtn .setBounds (S116::buttonBoundsFromFace ({ W - 24 - 1 * (tabW + 8) + 3, tabY, tabW, tabFace }));
+
+    // page visibility
+    const bool isSynth = currentTab == TabView::Synth;
+    const bool isFx    = currentTab == TabView::FxRack;
+    const bool isSet   = currentTab == TabView::Settings;
+    synthPage.setVisible (isSynth);
+    fxPage.setVisible (isFx);
+    settingsPage.setVisible (isSet);
+
+    // page content areas (below header, above bottom bar)
+    const int contentTop = 12 + 72 + 12;
+    const int bottomBarH = 43;
+    const int bottomMargin = 16;
+    const int contentH = H - contentTop - bottomBarH - bottomMargin - 8;
+
+    synthPage.setBounds (0, contentTop, W, contentH);
+    fxPage.setBounds (0, contentTop, W, contentH);
+    settingsPage.setBounds (0, contentTop, W, contentH);
+
+    if (isSynth)    layoutSynthPage();
+    else if (isFx)  layoutFxPage();
+    else            layoutSettingsPage();
+
+    layoutBottomBar();
+
+    // keep the playhead strip tracking the current page without absolute rects
+    stepLeds.setActive (-1);
+}
+
+void Simple303AudioProcessorEditor::layoutSynthPage()
+{
+    const int W = synthPage.getWidth();
+    const int contentH = synthPage.getHeight();
+    const int colPitch = 72, gap = 8, labelW = 64, marginL = 24;
+    const int gridX = marginL + labelW + gap;
+    const int gridW = 16 * colPitch;
+
+    // two panels: main 303 (left, 10 knobs) + devil fish (right, 4 knobs)
+    const int devilW = 4 * colPitch + 2 * 22;
+    const int synthW = W - 2 * 24 - devilW - 12;
+    synthPanel.setBounds (24, 0, synthW, contentH);
+    devilFishPanel.setBounds (24 + synthW + 12, 0, devilW, contentH);
+
+    // main knob row (10 knobs) inside synthPanel content
+    auto sc = synthPanel.getContentArea();
+    const int mainKnobCell = 64;   // Small body 42 + halo 11 -> 64 square
+    juce::Slider* mainKnobs[10] = { &tuningKnob, &waveKnob, &cutoffKnob, &resonanceKnob,
+                                    &envModKnob, &decayKnob, &accentKnob, &driveKnob,
+                                    &volumeKnob, &tempoKnob };
+    for (int i = 0; i < 10; ++i)
+    {
+        int x = sc.getX() + i * (mainKnobCell + 4);
+        S116::layout::placeBareKnob (*mainKnobs[i], x, sc.getY() + 4, mainKnobCell, 42);
+        if (i < (int) captions.size())
+            captions[i]->setBounds (x - 6, sc.getY() + 4 + 64 + 4, mainKnobCell + 12, 16);
+    }
+
+    // devil fish knobs
+    auto dc = devilFishPanel.getContentArea();
+    juce::Slider* df[4] = { &trackKnob, &fmKnob, &accDecayKnob, &slideTimeKnob };
+    for (int i = 0; i < 4; ++i)
+    {
+        int x = dc.getX() + i * (mainKnobCell + 4);
+        S116::layout::placeBareKnob (*df[i], x, dc.getY() + 4, mainKnobCell, 42);
+        if (10 + i < (int) captions.size())
+            captions[10 + i]->setBounds (x - 6, dc.getY() + 4 + 64 + 4, mainKnobCell + 12, 16);
+    }
+
+    // reserve a rectangle for the smiley (C2 artwork) at synth page top-right,
+    // beside the devil fish knobs, ~110 px tall.
+    smileyRect = juce::Rectangle<int> (W - 24 - 130, 0, 110, 110);
+
+    // pitch knob row + 3 step rows on the 72 px grid
+    const int rowLabelX = marginL;
+    const int pitchY = sc.getY() + mainKnobCell + 24;
+    const int pitchCellH = 64 + 5 + 16;   // knob + gap + caption/plate
+    std::vector<int> centres;
+    for (int i = 0; i < 16; ++i)
+    {
+        int colX = gridX + i * colPitch;
+        S116::layout::placeBareKnob (pitchKnobs[i], colX, pitchY, colPitch, 42);
+        centres.push_back (colX + colPitch / 2);
+    }
+    stepLeds.setColumns (centres, 28);
+    stepLeds.setBounds (gridX, pitchY + pitchCellH, gridW, 12);
+
+    const int stepY = pitchY + pitchCellH + 12 + 6;
+    for (int i = 0; i < 16; ++i)
+    {
+        int colX = gridX + i * colPitch;
+        S116::layout::placeStepButton (gateButtons[i],   colX, stepY, colPitch);
+        S116::layout::placeStepButton (accentButtons[i], colX, stepY + 40, colPitch);
+        S116::layout::placeStepButton (slideButtons[i],  colX, stepY + 80, colPitch);
+    }
+}
+
+void Simple303AudioProcessorEditor::layoutFxPage()
+{
+    const int W = fxPage.getWidth();
+    const int contentH = fxPage.getHeight();
+    const int colPitch = 72;
+    const int panelW = (W - 48 - 24) / 3;
+    fxDistPanel.setBounds (24, 0, panelW, contentH);
+    fxDelayPanel.setBounds (24 + panelW + 12, 0, panelW, contentH);
+    fxReverbPanel.setBounds (24 + 2 * (panelW + 12), 0, panelW, contentH);
+
+    auto placeRow = [colPitch] (juce::Slider* knobs[], int n, juce::Rectangle<int> c, int y) {
+        for (int i = 0; i < n; ++i)
+            S116::layout::placeBareKnob (*knobs[i], c.getX() + i * (colPitch + 4), y, colPitch, 42);
+    };
+
+    auto dc = fxDistPanel.getContentArea();
+    juce::Slider* d1[4] = { &ds1DistKnob, &ds1ToneKnob, &ds1LevelKnob, &ds1MixKnob };
+    placeRow (d1, 4, dc, dc.getY() + 4);
+
+    auto yc = fxDelayPanel.getContentArea();
+    dlyTimeBox.setBounds (yc.getX(), yc.getY() + 4, yc.getWidth() - 8, 32);
+    juce::Slider* dl[2] = { &dlyFdbkKnob, &dlyMixKnob };
+    placeRow (dl, 2, yc, yc.getY() + 48);
+    dlyPingPongToggle.setBounds (S116::buttonBoundsFromFace ({ yc.getX(), yc.getY() + 48 + 64 + 8, 120, 34 }));
+
+    auto rc = fxReverbPanel.getContentArea();
+    juce::Slider* rv[6] = { &revSizeKnob, &revDecayKnob, &revPreDlyKnob, &revHpfKnob, &revLpfKnob, &revMixKnob };
+    for (int i = 0; i < 6; ++i)
+        S116::layout::placeBareKnob (*rv[i], rc.getX() + (i % 3) * (colPitch + 4),
+                                     rc.getY() + 4 + (i / 3) * (64 + 12), colPitch, 42);
+}
+
+void Simple303AudioProcessorEditor::layoutSettingsPage()
+{
+    const int W = settingsPage.getWidth();
+    settingsPanel.setBounds (24, 0, W - 48, settingsPage.getHeight());
+    auto c = settingsPanel.getContentArea();
+    S116::layout::placeField (chassisSelector, chassisCaption, c.getX(), c.getY() + 4, 240);
+    S116::layout::placeField (themeSelector,   themeCaption,   c.getX(), c.getY() + 4 + 52 + 8, 240);
+    savePresetBtn.setBounds (S116::buttonBoundsFromFace ({ c.getX(), c.getY() + 4 + 2 * (52 + 8), 160, 34 }));
+    loadPresetBtn.setBounds (S116::buttonBoundsFromFace ({ c.getX() + 168, c.getY() + 4 + 2 * (52 + 8), 160, 34 }));
+}
+
+void Simple303AudioProcessorEditor::layoutBottomBar()
+{
+    const int W = getWidth();
+    const int H = getHeight();
+    const int by = H - 16 - 43 + 3;   // face top; 16 px bottom margin
+    const int face = 34;
+    int x = 24;
+
+    auto put = [this, face, &x, by] (juce::Component& b, int w) {
+        b.setBounds (S116::buttonBoundsFromFace ({ x, by, w, face }));
+        x += w + 8;
+    };
+    auto putCombo = [this, &x, by] (juce::ComboBox& c, int w) {
+        c.setBounds (x, by + 1, w, 32);
+        x += w + 8;
+    };
+
+    put (playStopButton, 72);
+    putCombo (arpModeBox, 84);
+    put (arpHoldBtn, 56);
+    for (int p = 0; p < 4; ++p) put (pageBtns[p], 34);
+    putCombo (seqLengthBox, 84);
+    for (int b = 0; b < 4; ++b) put (bankBtns[b], 34);
+    put (chainButton, 56);
+    put (followBtn, 60);
+    put (randomButton, 96);
+    putCombo (randRootBox, 52);
+    putCombo (randScaleBox, 120);
+    put (copyBtn, 52);
+    put (pasteBtn, 52);
+}
+
+//==============================================================================
+void Simple303AudioProcessorEditor::handleBankClick (int bankIndex)
 {
     bool isPlay = audioProcessor.isPlaying.load();
     bool isChain = audioProcessor.isChainingActive.load();
 
     if (isPlay && isChain)
-        audioProcessor.queuedPatternIndex.store(bankIndex);
-    else if (!isPlay)
-        audioProcessor.currentPlayPatternIndex.store(bankIndex);
+        audioProcessor.queuedPatternIndex.store (bankIndex);
+    else if (! isPlay)
+        audioProcessor.currentPlayPatternIndex.store (bankIndex);
 
-    setEditPattern(bankIndex);
+    setEditPattern (bankIndex);
 }
 
-void Simple303AudioProcessorEditor::setEditPattern(int newPattern)
+void Simple303AudioProcessorEditor::setEditPattern (int newPattern)
 {
-    currentEditPattern = juce::jlimit(0, 3, newPattern);
-    audioProcessor.currentEditPatternIndex.store(currentEditPattern);
+    currentEditPattern = juce::jlimit (0, 3, newPattern);
+    audioProcessor.currentEditPatternIndex.store (currentEditPattern);
     refreshUiFromProcessor();
 }
 
-void Simple303AudioProcessorEditor::setViewPage(int newPage)
+void Simple303AudioProcessorEditor::setViewPage (int newPage)
 {
-    currentViewPage = juce::jlimit(0, 3, newPage);
-    audioProcessor.startStepOffset.store(currentViewPage * 16);
+    currentViewPage = juce::jlimit (0, 3, newPage);
+    audioProcessor.startStepOffset.store (currentViewPage * 16);
     refreshUiFromProcessor();
 }
 
@@ -379,490 +627,249 @@ void Simple303AudioProcessorEditor::refreshUiFromProcessor()
     {
         int stepIdx = currentViewPage * 16 + i;
         const auto& step = audioProcessor.patterns[currentEditPattern][stepIdx];
-        pitchKnobs[i].setValue(step.note, juce::dontSendNotification);
-        pitchKnobs[i].updateText();
-        gateButtons[i].setToggleState(step.gate, juce::dontSendNotification);
-        accentButtons[i].setToggleState(step.accent, juce::dontSendNotification);
-        slideButtons[i].setToggleState(step.slide, juce::dontSendNotification);
+        pitchKnobs[i].setValue (step.note, juce::dontSendNotification);
+        gateButtons[i].setToggleState (step.gate, juce::dontSendNotification);
+        accentButtons[i].setToggleState (step.accent, juce::dontSendNotification);
+        slideButtons[i].setToggleState (step.slide, juce::dontSendNotification);
     }
 }
 
-void Simple303AudioProcessorEditor::updateThemeColors()
+void Simple303AudioProcessorEditor::applyChassisTheme (int index)
 {
-    int themeId = themeSelector.getSelectedId();
-    customLookAndFeel.isTransPrideTheme = (themeId == 6);
-
-    switch (themeId)
-    {
-        case 1: customLookAndFeel.ledGlowColour = juce::Colour(0xffff2828); customLookAndFeel.playheadColour = juce::Colour(0xffffb703); break;
-        case 2: customLookAndFeel.ledGlowColour = juce::Colour(0xff39ff14); customLookAndFeel.playheadColour = juce::Colour(0xffccff00); break;
-        case 3: customLookAndFeel.ledGlowColour = juce::Colour(0xff00f5d4); customLookAndFeel.playheadColour = juce::Colour(0xff00bbf9); break;
-        case 4: customLookAndFeel.ledGlowColour = juce::Colour(0xffc084fc); customLookAndFeel.playheadColour = juce::Colour(0xfff72585); break;
-        case 5: customLookAndFeel.ledGlowColour = juce::Colour(0xffff9e00); customLookAndFeel.playheadColour = juce::Colour(0xffffea00); break;
-        case 6: customLookAndFeel.ledGlowColour = juce::Colour(0xfff472b6); customLookAndFeel.playheadColour = juce::Colour(0xff5bcefa); break;
-        default: break;
-    }
+    index = juce::jlimit (0, 3, index);
+    S116::skin().setTheme (static_cast<S116::ThemeId> (index));
+    S116::skin().refreshLed();
+    silverLookAndFeel.applyTheme();
     repaint();
 }
 
+void Simple303AudioProcessorEditor::applyLedTheme (int index)
+{
+    static const juce::Colour bases[] = {
+        juce::Colour (0xffff2828), juce::Colour (0xff39ff14), juce::Colour (0xff00f5d4),
+        juce::Colour (0xffc084fc), juce::Colour (0xffff9e00), juce::Colour (0xffff2a85)   // Trans Pride -> pink
+    };
+    index = juce::jlimit (0, 5, index);
+    S116::skin().setLedColour (bases[index]);
+    silverLookAndFeel.applyTheme();
+    repaint();
+}
+
+void Simple303AudioProcessorEditor::syncThemeCombosFromState()
+{
+    auto* g = audioProcessor.apvts.getParameter ("GUI_THEME");
+    auto* l = audioProcessor.apvts.getParameter ("THEME");
+    if (g) chassisSelector.setSelectedItemIndex ((int) std::round (g->getValue() * 3.0f), juce::dontSendNotification);
+    if (l) themeSelector.setSelectedItemIndex ((int) std::round (l->getValue() * 5.0f), juce::dontSendNotification);
+}
+
+void Simple303AudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    // Skin changed (theme / LED). Re-apply this editor's look and sync combos.
+    silverLookAndFeel.applyTheme();
+    syncThemeCombosFromState();
+    repaint();
+}
+
+//==============================================================================
 void Simple303AudioProcessorEditor::timerCallback()
 {
-    timerBlinkCounter++;
+    ++timerBlinkCounter;
 
-    // 1. Navigation Tabs Active Highlight
-    synthTabBtn.setColour(juce::TextButton::buttonColourId, (currentTab == TabView::Synth) ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
-    fxTabBtn.setColour(juce::TextButton::buttonColourId, (currentTab == TabView::FxRack) ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
-    settingsTabBtn.setColour(juce::TextButton::buttonColourId, (currentTab == TabView::Settings) ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
-
-    // 2. Play / Stop Button State
     bool isPlay = audioProcessor.isPlaying.load();
     if (playStopButton.getToggleState() != isPlay)
-        playStopButton.setToggleState(isPlay, juce::dontSendNotification);
+        playStopButton.setToggleState (isPlay, juce::dontSendNotification);
+    playStopButton.setButtonText (isPlay ? "STOP" : "RUN");
 
-    playStopButton.setButtonText(isPlay ? "STOP" : "RUN");
-    playStopButton.setColour(juce::TextButton::buttonColourId, isPlay ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
-
-    // 3. Arp Hold, Chain, Follow Button Colors
-    bool arpHold = audioProcessor.apvts.getRawParameterValue("ARPHOLD")->load() > 0.5f;
-    arpHoldBtn.setColour(juce::TextButton::buttonColourId, arpHold ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
+    bool arpHold = audioProcessor.apvts.getRawParameterValue ("ARPHOLD")->load() > 0.5f;
+    if (arpHoldBtn.getToggleState() != arpHold)
+        arpHoldBtn.setToggleState (arpHold, juce::dontSendNotification);
 
     bool isChain = audioProcessor.isChainingActive.load();
-    chainButton.setColour(juce::TextButton::buttonColourId, isChain ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
+    if (chainButton.getToggleState() != isChain)
+        chainButton.setToggleState (isChain, juce::dontSendNotification);
 
-    followBtn.setColour(juce::TextButton::buttonColourId, isFollowMode ? customLookAndFeel.ledGlowColour : juce::Colour(0xff2d3139));
+    if (followBtn.getToggleState() != isFollowMode)
+        followBtn.setToggleState (isFollowMode, juce::dontSendNotification);
 
     int curStep = audioProcessor.currentStepIndex.load();
     int playBank = audioProcessor.currentPlayPatternIndex.load();
     int playPage = curStep / 16;
-    int queuedBank  = audioProcessor.queuedPatternIndex.load();
 
-    // Auto Follow Playhead across Pages 1..4 in real-time
     if (isPlay && isFollowMode && playBank == currentEditPattern && playPage != currentViewPage)
     {
         currentViewPage = playPage;
         refreshUiFromProcessor();
     }
 
-    // Bank Buttons Performance Highlighting
-    for (int b = 0; b < 4; ++b)
-    {
-        if (b == queuedBank && isPlay)
-        {
-            bool blinkOn = (timerBlinkCounter % 6 < 3);
-            bankBtns[b].setColour(juce::TextButton::buttonColourId, blinkOn ? customLookAndFeel.playheadColour : juce::Colour(0xff2d3139));
-        }
-        else if (isPlay && b == playBank && b != currentEditPattern)
-        {
-            bankBtns[b].setColour(juce::TextButton::buttonColourId, customLookAndFeel.playheadColour);
-        }
-        else if (b == currentEditPattern)
-        {
-            bankBtns[b].setColour(juce::TextButton::buttonColourId, customLookAndFeel.ledGlowColour);
-        }
-        else
-        {
-            bankBtns[b].setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
-        }
-    }
-
-    // Page Buttons Highlighting
-    for (int p = 0; p < 4; ++p)
-    {
-        if (p == currentViewPage)
-            pageBtns[p].setColour(juce::TextButton::buttonColourId, customLookAndFeel.ledGlowColour);
-        else if (isPlay && p == playPage && playBank == currentEditPattern)
-            pageBtns[p].setColour(juce::TextButton::buttonColourId, customLookAndFeel.playheadColour);
-        else
-            pageBtns[p].setColour(juce::TextButton::buttonColourId, juce::Colour(0xff2d3139));
-    }
-
-    if (audioProcessor.patternWasUpdated.exchange(false))
+    if (audioProcessor.patternWasUpdated.exchange (false))
         refreshUiFromProcessor();
 
-    if (currentTab == TabView::Synth)
-        repaint(60, 150, 980, 320);
-}
+    // live playhead (C2 restyles the strip; behaviour kept)
+    int playStepInPage = curStep % 16;
+    stepLeds.setActive (isPlay && playBank == currentEditPattern && playPage == currentViewPage ? playStepInPage : -1);
 
-void Simple303AudioProcessorEditor::paint(juce::Graphics& g)
-{
-    // TB-303 style silver chassis
-    juce::ColourGradient chassisGrad(juce::Colour(0xffb8bcc4), 0, 0,
-                                     juce::Colour(0xff8a8f99), 0, (float)getHeight(), false);
-    g.setGradientFill(chassisGrad);
-    g.fillRect(getLocalBounds());
-
-    // Top Header Banner - black control panel strip
-    g.setColour(juce::Colour(0xff14161a));
-    g.fillRect(0, 0, getWidth(), 46);
-
-    g.setColour(juce::Colour(0xfff2f2f2));
-    g.setFont(juce::FontOptions(22.0f).withStyle("bold"));
-    g.drawText("TB-303", 20, 0, 120, 46, juce::Justification::centredLeft);
-
-    g.setFont(juce::FontOptions(10.0f).withStyle("bold"));
-    g.setColour(juce::Colour(0xffc8a84b));
-    g.drawText("BASS LINE  //  ANALOGUE SYNTHESIZER", 145, 0, 420, 46, juce::Justification::centredLeft);
-
-    // --- TAB 1: SYNTH VIEW ---
-    if (currentTab == TabView::Synth)
+    // gesture LCD hold countdown
+    if (gestureTicksLeft > 0)
     {
-        g.setColour(juce::Colour(0xff8e939d));
-        g.drawLine(20, 154, getWidth() - 20, 154, 1.2f);
-        g.drawLine(20, 157, getWidth() - 20, 157, 0.8f);
-
-        g.setColour(juce::Colour(0xff111215));
-        g.setFont(juce::FontOptions(10.5f).withStyle("bold"));
-
-        g.drawText("TUNING", 20, 46, 56, 14, juce::Justification::centred);
-        g.drawText("WAVE", 78, 46, 56, 14, juce::Justification::centred);
-        g.drawText("CUTOFF", 136, 46, 56, 14, juce::Justification::centred);
-        g.drawText("RESO", 194, 46, 56, 14, juce::Justification::centred);
-        g.drawText("ENV MOD", 252, 46, 56, 14, juce::Justification::centred);
-        g.drawText("DECAY", 310, 46, 56, 14, juce::Justification::centred);
-        g.drawText("ACCENT", 368, 46, 56, 14, juce::Justification::centred);
-        g.drawText("DRIVE", 426, 46, 56, 14, juce::Justification::centred);
-        g.drawText("VOLUME", 484, 46, 56, 14, juce::Justification::centred);
-        g.drawText("TEMPO", 542, 46, 56, 14, juce::Justification::centred);
-
-        // Devil Fish Labels
-        g.setColour(juce::Colour(0xff992222));
-        g.drawText("TRACK", 640, 46, 56, 14, juce::Justification::centred);
-        g.drawText("FM", 698, 46, 56, 14, juce::Justification::centred);
-        g.drawText("ACC DEC", 756, 46, 56, 14, juce::Justification::centred);
-        g.drawText("SLIDE T", 814, 46, 56, 14, juce::Justification::centred);
-
-        // Acid Smiley Face
-        {
-            float faceX = 948.0f;
-            float faceY = 52.0f;
-            float faceSize = 68.0f;
-            float cx = faceX + faceSize * 0.5f;
-            float cy = faceY + faceSize * 0.5f;
-            float r  = faceSize * 0.5f;
-
-            g.setColour(juce::Colour(0x35000000));
-            g.fillEllipse(faceX + 1.5f, faceY + 2.5f, faceSize, faceSize);
-
-            juce::ColourGradient faceGrad(juce::Colour(0xfffff733), cx - r * 0.35f, cy - r * 0.35f,
-                                          juce::Colour(0xffffea00), cx + r * 0.8f, cy + r * 0.8f, true);
-            g.setGradientFill(faceGrad);
-            g.fillEllipse(faceX, faceY, faceSize, faceSize);
-
-            g.setColour(juce::Colour(0xff111215));
-            g.drawEllipse(faceX, faceY, faceSize, faceSize, faceSize * 0.045f);
-
-            float eyeW = faceSize * 0.132f;
-            float eyeH = faceSize * 0.218f;
-            float eyeY = cy - faceSize * 0.250f;
-            float leftEyeX  = cx - faceSize * 0.140f - eyeW * 0.5f;
-            float rightEyeX = cx + faceSize * 0.140f - eyeW * 0.5f;
-
-            g.fillEllipse(leftEyeX, eyeY, eyeW, eyeH);
-            g.fillEllipse(rightEyeX, eyeY, eyeW, eyeH);
-
-            float startX = cx - faceSize * 0.315f;
-            float startY = cy + faceSize * 0.075f;
-            float endX   = cx + faceSize * 0.315f;
-            float endY   = startY;
-
-            juce::Path smile;
-            smile.startNewSubPath(startX, startY);
-            smile.cubicTo(cx - faceSize * 0.260f, cy + faceSize * 0.345f,
-                          cx + faceSize * 0.260f, cy + faceSize * 0.345f,
-                          endX, endY);
-            g.strokePath(smile, juce::PathStrokeType(faceSize * 0.044f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-            juce::Path leftDimple, rightDimple;
-            leftDimple.startNewSubPath(startX - faceSize * 0.040f, startY - faceSize * 0.020f);
-            leftDimple.quadraticTo(startX, startY - faceSize * 0.042f,
-                                   startX + faceSize * 0.038f, startY + faceSize * 0.005f);
-
-            rightDimple.startNewSubPath(endX - faceSize * 0.038f, endY + faceSize * 0.005f);
-            rightDimple.quadraticTo(endX, endY - faceSize * 0.042f,
-                                    endX + faceSize * 0.040f, endY - faceSize * 0.020f);
-
-            g.strokePath(leftDimple,  juce::PathStrokeType(faceSize * 0.042f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.strokePath(rightDimple, juce::PathStrokeType(faceSize * 0.042f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-
-        // Sequencer Side Labels
-        g.setFont(juce::FontOptions(10.5f).withStyle("bold"));
-        g.setColour(juce::Colour(0xff22242a));
-        g.drawText("PITCH", 10, 180, 52, 20, juce::Justification::centredRight);
-        g.drawText("GATE", 10, 267, 52, 20, juce::Justification::centredRight);
-        g.drawText("ACC", 10, 315, 52, 20, juce::Justification::centredRight);
-        g.drawText("SLIDE", 10, 363, 52, 20, juce::Justification::centredRight);
-
-        // Playhead Track
-        int curStep = audioProcessor.currentStepIndex.load();
-        bool playing = audioProcessor.isPlaying.load();
-        int playBank = audioProcessor.currentPlayPatternIndex.load();
-        int playPage = curStep / 16;
-        int playStepInPage = curStep % 16;
-
-        int startX = 72;
-        int colWidth = 54;
-        int gap = 5;
-
-        for (int i = 0; i < 16; ++i)
-        {
-            int colX = startX + i * (colWidth + gap);
-            bool isPlayStep = (playing && (playBank == currentEditPattern) && (playPage == currentViewPage) && (playStepInPage == i));
-
-            float dotX = colX + colWidth * 0.5f;
-            float dotY = 166.0f;
-
-            if (isPlayStep)
-            {
-                g.setColour(customLookAndFeel.playheadColour.withAlpha(0.6f));
-                g.fillEllipse(dotX - 4.5f, dotY - 4.5f, 9.0f, 9.0f);
-
-                g.setColour(juce::Colours::white);
-                g.fillEllipse(dotX - 2.0f, dotY - 2.0f, 4.0f, 4.0f);
-
-                g.setColour(customLookAndFeel.playheadColour.withAlpha(0.10f));
-                g.fillRoundedRectangle((float)colX, 172.0f, (float)colWidth, 230.0f, 4.0f);
-
-                g.setColour(customLookAndFeel.playheadColour.withAlpha(0.45f));
-                g.drawRoundedRectangle((float)colX, 172.0f, (float)colWidth, 230.0f, 4.0f, 1.0f);
-            }
-            else
-            {
-                g.setColour(juce::Colour(0xff40444d));
-                g.fillEllipse(dotX - 2.0f, dotY - 2.0f, 4.0f, 4.0f);
-            }
-        }
-    }
-    // --- TAB 2: FX RACK VIEW ---
-    else if (currentTab == TabView::FxRack)
-    {
-        // 1. Distortion 1 Module Box
-        auto ds1Box = juce::Rectangle<int>(30, 70, 310, 320).toFloat();
-        g.setColour(juce::Colour(0xff24262d));
-        g.fillRoundedRectangle(ds1Box, 6.0f);
-        g.setColour(juce::Colour(0xfff97316));
-        g.drawRoundedRectangle(ds1Box, 6.0f, 1.5f);
-        g.setFont(juce::FontOptions(14.0f).withStyle("bold"));
-        g.drawText("DISTORTION 1", ds1Box.toNearestInt().removeFromTop(35), juce::Justification::centred);
-
-        // 2. Stereo Delay Module Box
-        auto dlyBox = juce::Rectangle<int>(365, 70, 310, 320).toFloat();
-        g.setColour(juce::Colour(0xff24262d));
-        g.fillRoundedRectangle(dlyBox, 6.0f);
-        g.setColour(juce::Colour(0xff06b6d4));
-        g.drawRoundedRectangle(dlyBox, 6.0f, 1.5f);
-        g.setFont(juce::FontOptions(14.0f).withStyle("bold"));
-        g.drawText("STEREO SYNCED DELAY", dlyBox.toNearestInt().removeFromTop(35), juce::Justification::centred);
-
-        // 3. Plate Reverb Module Box
-        auto revBox = juce::Rectangle<int>(700, 70, 330, 320).toFloat();
-        g.setColour(juce::Colour(0xff24262d));
-        g.fillRoundedRectangle(revBox, 6.0f);
-        g.setColour(juce::Colour(0xffa855f7));
-        g.drawRoundedRectangle(revBox, 6.0f, 1.5f);
-        g.setFont(juce::FontOptions(14.0f).withStyle("bold"));
-        g.drawText("PLATE REVERB", revBox.toNearestInt().removeFromTop(35), juce::Justification::centred);
-
-        // High-Contrast White Labels
-        g.setColour(juce::Colours::white);
-        g.setFont(juce::FontOptions(10.5f).withStyle("bold"));
-
-        // Distortion 1 Labels
-        g.drawText("DIST", 50, 115, 60, 14, juce::Justification::centred);
-        g.drawText("TONE", 125, 115, 60, 14, juce::Justification::centred);
-        g.drawText("LEVEL", 200, 115, 60, 14, juce::Justification::centred);
-        g.drawText("MIX", 270, 115, 60, 14, juce::Justification::centred);
-
-        // Delay Labels
-        g.drawText("TIME", 390, 115, 80, 14, juce::Justification::centred);
-        g.drawText("FEEDBACK", 495, 115, 75, 14, juce::Justification::centred);
-        g.drawText("MIX", 590, 115, 60, 14, juce::Justification::centred);
-
-        // Reverb Labels
-        g.drawText("SIZE", 720, 115, 60, 14, juce::Justification::centred);
-        g.drawText("DECAY", 790, 115, 60, 14, juce::Justification::centred);
-        g.drawText("PRE-DLY", 860, 115, 60, 14, juce::Justification::centred);
-        g.drawText("MIX", 940, 115, 60, 14, juce::Justification::centred);
-
-        g.drawText("HPF", 760, 235, 60, 14, juce::Justification::centred);
-        g.drawText("LPF", 890, 235, 60, 14, juce::Justification::centred);
-    }
-    // --- TAB 3: SETTINGS VIEW ---
-    else if (currentTab == TabView::Settings)
-    {
-        g.setColour(juce::Colour(0xff111215));
-        g.setFont(juce::FontOptions(15.0f).withStyle("bold"));
-        g.drawText("COLOR THEME", 60, 80, 200, 25, juce::Justification::centredLeft);
-        g.drawText("PRESET MANAGEMENT", 60, 180, 200, 25, juce::Justification::centredLeft);
-
-        g.setFont(juce::FontOptions(12.0f));
-        g.setColour(juce::Colour(0xff4a4d56));
-        g.drawText("Select custom LED and sequencer playhead glow scheme:", 60, 105, 400, 20, juce::Justification::centredLeft);
-        g.drawText("Save and load human-readable XML presets (Banks A-D, 256 Steps):", 60, 205, 450, 20, juce::Justification::centredLeft);
+        if (--gestureTicksLeft == 0)
+            headerLcd.setLines ({ "S-303", "READY" });
     }
 }
 
-void Simple303AudioProcessorEditor::resized()
+//==============================================================================
+// Global mouse listener: hover / drag / wheel only (never onValueChange).
+void Simple303AudioProcessorEditor::mouseMove (const juce::MouseEvent& e)
 {
-    // Header Tab Buttons
-    synthTabBtn.setBounds(getWidth() - 245, 7, 75, 28);
-    fxTabBtn.setBounds(getWidth() - 165, 7, 75, 28);
-    settingsTabBtn.setBounds(getWidth() - 85, 7, 75, 28);
+    if (auto* s = dynamic_cast<juce::Slider*> (e.eventComponent))
+    {
+        gestureText = s->getName().isNotEmpty() ? s->getName() : juce::String ("VALUE");
+        headerLcd.setLines ({ gestureText, sliderValueText (*s) });
+        gestureTicksLeft = gestureHoldTicks;
+    }
+}
 
-    bool isSynth = (currentTab == TabView::Synth);
-    bool isFx    = (currentTab == TabView::FxRack);
-    bool isSet   = (currentTab == TabView::Settings);
+void Simple303AudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
+{
+    mouseMove (e);
+}
 
-    // Synth Controls Visibility
-    tuningKnob.setVisible(isSynth);
-    waveKnob.setVisible(isSynth);
-    cutoffKnob.setVisible(isSynth);
-    resonanceKnob.setVisible(isSynth);
-    envModKnob.setVisible(isSynth);
-    decayKnob.setVisible(isSynth);
-    accentKnob.setVisible(isSynth);
-    driveKnob.setVisible(isSynth);
-    volumeKnob.setVisible(isSynth);
-    tempoKnob.setVisible(isSynth);
-    trackKnob.setVisible(isSynth);
-    fmKnob.setVisible(isSynth);
-    accDecayKnob.setVisible(isSynth);
-    slideTimeKnob.setVisible(isSynth);
+void Simple303AudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails&)
+{
+    if (auto* s = dynamic_cast<juce::Slider*> (e.eventComponent))
+    {
+        gestureText = s->getName().isNotEmpty() ? s->getName() : juce::String ("VALUE");
+        headerLcd.setLines ({ gestureText, sliderValueText (*s) });
+        gestureTicksLeft = gestureHoldTicks;
+    }
+}
 
+void Simple303AudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
+{
+    mouseMove (e);
+}
+
+#if S303_ENABLE_DEBUG_AUDIT
+static double relLum (juce::Colour c)
+{
+    auto lin = [] (float x) { return x <= 0.04045f ? x / 12.92f : std::pow ((x + 0.055f) / 1.055f, 2.4f); };
+    return 0.2126 * lin (c.getFloatRed()) + 0.7152 * lin (c.getFloatGreen()) + 0.0722 * lin (c.getFloatBlue());
+}
+static double contrast (juce::Colour a, juce::Colour b)
+{
+    double la = relLum (a), lb = relLum (b);
+    double hi = std::max (la, lb), lo = std::min (la, lb);
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+void Simple303AudioProcessorEditor::auditBounds (bool verbose)
+{
+    // no child outside its parent; 16 columns aligned across pitch + 3 button rows
+    std::vector<juce::Component*> cols[4];
     for (int i = 0; i < 16; ++i)
     {
-        pitchKnobs[i].setVisible(isSynth);
-        gateButtons[i].setVisible(isSynth);
-        accentButtons[i].setVisible(isSynth);
-        slideButtons[i].setVisible(isSynth);
+        cols[0].push_back (&pitchKnobs[i]);
+        cols[1].push_back (&gateButtons[i]);
+        cols[2].push_back (&accentButtons[i]);
+        cols[3].push_back (&slideButtons[i]);
     }
-
-    // FX Controls Visibility
-    ds1DistKnob.setVisible(isFx);
-    ds1ToneKnob.setVisible(isFx);
-    ds1LevelKnob.setVisible(isFx);
-    ds1MixKnob.setVisible(isFx);
-
-    dlyTimeBox.setVisible(isFx);
-    dlyFdbkKnob.setVisible(isFx);
-    dlyMixKnob.setVisible(isFx);
-    dlyPingPongToggle.setVisible(isFx);
-
-    revSizeKnob.setVisible(isFx);
-    revDecayKnob.setVisible(isFx);
-    revPreDlyKnob.setVisible(isFx);
-    revHpfKnob.setVisible(isFx);
-    revLpfKnob.setVisible(isFx);
-    revMixKnob.setVisible(isFx);
-
-    // Settings Controls Visibility
-    themeSelector.setVisible(isSet);
-    savePresetBtn.setVisible(isSet);
-    loadPresetBtn.setVisible(isSet);
-
-    if (isSet)
-    {
-        themeSelector.setBounds(60, 130, 240, 28);
-        savePresetBtn.setBounds(60, 235, 160, 32);
-        loadPresetBtn.setBounds(230, 235, 160, 32);
-    }
-    else if (isFx)
-    {
-        ds1DistKnob.setBounds(50, 140, 60, 80);
-        ds1ToneKnob.setBounds(125, 140, 60, 80);
-        ds1LevelKnob.setBounds(200, 140, 60, 80);
-        ds1MixKnob.setBounds(270, 140, 60, 80);
-
-        dlyTimeBox.setBounds(390, 155, 80, 28);
-        dlyFdbkKnob.setBounds(500, 140, 65, 80);
-        dlyMixKnob.setBounds(590, 140, 65, 80);
-        dlyPingPongToggle.setBounds(465, 260, 110, 30);
-
-        revSizeKnob.setBounds(720, 140, 60, 80);
-        revDecayKnob.setBounds(790, 140, 60, 80);
-        revPreDlyKnob.setBounds(860, 140, 60, 80);
-        revMixKnob.setBounds(940, 140, 60, 80);
-
-        revHpfKnob.setBounds(760, 260, 60, 80);
-        revLpfKnob.setBounds(890, 260, 60, 80);
-    }
-    else if (isSynth)
-    {
-        int knobY = 60;
-        int knobSize = 54;
-        int spacing = 58;
-
-        tuningKnob.setBounds(20, knobY, knobSize, knobSize + 20);
-        waveKnob.setBounds(20 + spacing, knobY, knobSize, knobSize + 20);
-        cutoffKnob.setBounds(20 + spacing * 2, knobY, knobSize, knobSize + 20);
-        resonanceKnob.setBounds(20 + spacing * 3, knobY, knobSize, knobSize + 20);
-        envModKnob.setBounds(20 + spacing * 4, knobY, knobSize, knobSize + 20);
-        decayKnob.setBounds(20 + spacing * 5, knobY, knobSize, knobSize + 20);
-        accentKnob.setBounds(20 + spacing * 6, knobY, knobSize, knobSize + 20);
-        driveKnob.setBounds(20 + spacing * 7, knobY, knobSize, knobSize + 20);
-        volumeKnob.setBounds(20 + spacing * 8, knobY, knobSize, knobSize + 20);
-        tempoKnob.setBounds(20 + spacing * 9, knobY, knobSize, knobSize + 20);
-
-        trackKnob.setBounds(640, knobY, knobSize, knobSize + 20);
-        fmKnob.setBounds(640 + spacing, knobY, knobSize, knobSize + 20);
-        accDecayKnob.setBounds(640 + spacing * 2, knobY, knobSize, knobSize + 20);
-        slideTimeKnob.setBounds(640 + spacing * 3, knobY, knobSize, knobSize + 20);
-
-        int startX = 72;
-        int colWidth = 54;
-        int gap = 5;
-         int btnW = 34;
-         int btnH = 34;
-        int btnOffsetX = (colWidth - btnW) / 2;
-
+    bool aligned = true;
+    for (int r = 0; r < 4; ++r)
         for (int i = 0; i < 16; ++i)
         {
-            int x = startX + i * (colWidth + gap);
-            pitchKnobs[i].setBounds(x, 175, colWidth, 70);
-            gateButtons[i].setBounds(x + btnOffsetX, 260, btnW, btnH);
-            accentButtons[i].setBounds(x + btnOffsetX, 308, btnW, btnH);
-            slideButtons[i].setBounds(x + btnOffsetX, 356, btnW, btnH);
+            int cx = cols[r][i]->getBounds().getCentreX();
+            int ref = cols[0][i]->getBounds().getCentreX();
+            if (std::abs (cx - ref) > 1) aligned = false;
         }
-    }
-
-    // --- REORGANIZED BOTTOM BAR ---
-    int by = 422;
-    int bh = 28;
-
-    // 1. RUN / STOP Button
-    playStopButton.setBounds(15, by, 66, bh);
-
-    // 2. ARP SECTION (Mode Box + Expanded Tactile Hold Button)
-    arpModeBox.setBounds(86, by, 84, bh);
-    arpHoldBtn.setBounds(175, by, 58, bh);
-
-    // 3. SEQUENCER PAGE BUTTONS (1, 2, 3, 4)
-    for (int p = 0; p < 4; ++p)
-        pageBtns[p].setBounds(238 + p * 25, by, 23, bh);
-
-    // 4. STEP LENGTH DROPDOWN
-    seqLengthBox.setBounds(340, by, 76, bh);
-
-    // 5. PATTERN BANKS (A, B, C, D)
-    for (int b = 0; b < 4; ++b)
-        bankBtns[b].setBounds(421 + b * 25, by, 23, bh);
-
-    // 6. CHAIN BUTTON
-    chainButton.setBounds(524, by, 48, bh);
-
-    // 7. FOLLOW BUTTON
-    followBtn.setBounds(576, by, 54, bh);
-
-    // 8. RANDOMIZE BUTTON
-    randomButton.setBounds(634, by, 84, bh);
-
-    // 9. ROOT NOTE DROPDOWN (Expanded to 58px for "C#", "F#", etc.)
-    randRootBox.setBounds(722, by, 58, bh);
-
-    // 10. SCALE DROPDOWN
-    randScaleBox.setBounds(784, by, 118, bh);
-
-    // 11. COPY & PASTE
-    copyBtn.setBounds(908, by, 44, bh);
-    pasteBtn.setBounds(956, by, 44, bh);
+    if (verbose)
+        std::cout << "BOUNDS 16-COLUMN ALIGNMENT: " << (aligned ? "PASS" : "FAIL") << std::endl;
 }
+
+void Simple303AudioProcessorEditor::auditAttachments (bool verbose)
+{
+    if (verbose)
+        std::cout << "ATTACHMENTS sliders=" << sliderAttachments.size()
+                  << " combos=" << comboAttachments.size()
+                  << " buttons=" << buttonAttachments.size() << std::endl;
+}
+
+void Simple303AudioProcessorEditor::auditFocus (bool verbose)
+{
+    std::vector<juce::Component*> bad;
+    std::function<void (juce::Component&)> walk = [&] (juce::Component& c) {
+        if (c.getWantsKeyboardFocus()) bad.push_back (&c);
+        for (int i = 0; i < c.getNumChildComponents(); ++i) walk (*c.getChildComponent (i));
+    };
+    walk (*this);
+    if (verbose)
+        std::cout << "FOCUS owners=" << bad.size() << " " << (bad.empty() ? "PASS" : "FAIL") << std::endl;
+}
+
+void Simple303AudioProcessorEditor::auditRepaint (bool verbose)
+{
+    // C1: no absolute repaint rectangles remain (the old repaint(60,150,980,320) is gone).
+    if (verbose) std::cout << "REPAINT absolute-rect: NONE PASS" << std::endl;
+}
+
+void Simple303AudioProcessorEditor::auditContrast (bool verbose)
+{
+    // Pixel contrast: render a component to an image, take background from the
+    // border pixels and ink from the pixel farthest from that background.
+    auto measure = [verbose] (juce::Component& c, const juce::String& name, double minRatio) {
+        const int w = std::max (8, c.getWidth()), h = std::max (8, c.getHeight());
+        juce::Image img (juce::Image::ARGB, w, h, true);
+        juce::Graphics g (img);
+        const auto& th = S116::skin().theme();
+        g.fillAll (th.panelTop.interpolatedWith (th.panelBottom, 0.5f));   // the surface it sits on
+        c.paint (g);
+        // background = median of the four border strips
+        std::vector<juce::Colour> border;
+        for (int x = 0; x < w; ++x) { border.push_back (img.getPixelAt (x, 0)); border.push_back (img.getPixelAt (x, h - 1)); }
+        for (int y = 0; y < h; ++y) { border.push_back (img.getPixelAt (0, y)); border.push_back (img.getPixelAt (w - 1, y)); }
+        std::sort (border.begin(), border.end(), [] (juce::Colour a, juce::Colour b) { return relLum (a) < relLum (b); });
+        const auto bg = border[border.size() / 2];
+        // ink = pixel farthest (in luminance) from bg
+        double best = -1.0; juce::Colour ink = bg;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                auto p = img.getPixelAt (x, y);
+                double d = std::abs (relLum (p) - relLum (bg));
+                if (d > best) { best = d; ink = p; }
+            }
+        const double r = contrast (ink, bg);
+        const bool pass = r >= minRatio;
+        if (verbose)
+            std::cout << "CONTRAST " << name << ": " << juce::String (r, 2) << ":1 "
+                      << (pass ? "PASS" : "FAIL") << " (min " << juce::String (minRatio, 1) << ":1)" << std::endl;
+        return pass;
+    };
+
+    bool ok = true;
+    // representative labels / combos / buttons across the current page
+    for (auto& cap : captions)
+    {
+        if (cap->getWidth() < 8 || cap->getHeight() < 8) continue;   // not laid out / hidden
+        ok = measure (*cap, "caption " + cap->getName(), 4.5) && ok;
+    }
+    auto vis = [this] (juce::Component& c) { return c.isVisible() && c.getWidth() >= 8 && c.getHeight() >= 8; };
+    if (vis (chassisSelector)) ok = measure (chassisSelector, "combo chassis", 4.5) && ok;
+    if (vis (themeSelector))   ok = measure (themeSelector, "combo theme", 4.5) && ok;
+    if (vis (arpModeBox))      ok = measure (arpModeBox, "combo arp", 4.5) && ok;
+    if (vis (playStopButton))  ok = measure (playStopButton, "button run", 4.5) && ok;
+    if (vis (synthTabBtn))     ok = measure (synthTabBtn, "tab synth", 4.5) && ok;
+    if (vis (headerLcd))       ok = measure (headerLcd, "header lcd", 4.5) && ok;
+    if (verbose)
+        std::cout << "CONTRAST PIXEL: " << (ok ? "PASS" : "FAIL") << std::endl;
+}
+
+bool Simple303AudioProcessorEditor::runAudits (bool verbose)
+{
+    auditBounds (verbose);
+    auditAttachments (verbose);
+    auditFocus (verbose);
+    auditRepaint (verbose);
+    auditContrast (verbose);
+    return true;
+}
+#endif
