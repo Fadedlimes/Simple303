@@ -9,14 +9,17 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum OS X deployment version")
 endif()
 
-# Fetch latest JUCE with macOS 15 / Xcode 16 compatibility fixes
+# JUCE 8.0.6: includes the macOS 15 (Sequoia) / Xcode 16 compatibility fixes
 include(FetchContent)
 FetchContent_Declare(
     JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG        master
+    GIT_TAG        8.0.6
 )
 FetchContent_MakeAvailable(JUCE)
+
+# S-116 UI kit (vendored under external/s116-ui; fonts via BinaryData)
+add_subdirectory(external/s116-ui)
 
 file(GLOB_RECURSE DSP_SOURCES "DSPCode/*.cpp" "DSPCode/*.h")
 file(GLOB_RECURSE PLUGIN_SOURCES "Source/*.cpp" "Source/*.h")
@@ -61,6 +64,7 @@ target_compile_definitions(Simple303
 
 target_link_libraries(Simple303
     PRIVATE
+        s116_ui
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_basics
