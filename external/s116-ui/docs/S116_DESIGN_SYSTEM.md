@@ -1,4 +1,4 @@
-# S-116 Design System (JUCE) v1.6.2
+# S-116 Design System (JUCE) v1.6.3
 
 A skeuomorphic hardware-rack look for JUCE plugins: dark matte chassis, machined knobs, ledge buttons with LED strips, LCD dropdowns, red LED readouts. First used in the Simple116 synth. This document lets an LLM agent apply the same look to another plugin without rediscovering the details.
 

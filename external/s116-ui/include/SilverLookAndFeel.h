@@ -222,6 +222,14 @@ public:
         return (bool) c.getProperties().getWithDefault ("s116Step", false);
     }
 
+    /** Opt-in two-tone ring (v1.6.3). Set "s116Ring" to true for an unlit face
+        with a 2 px ring: outer 1 px edge (near-black on light panels, white on
+        dark) + inner 1 px ledOn. Used for "playing but not editing". */
+    static bool isRingButton (const juce::Component& c)
+    {
+        return (bool) c.getProperties().getWithDefault ("s116Ring", false);
+    }
+
     /** Standard face is 34 px; the opt-in compact / arrow face is 26 px. */
     static juce::Rectangle<float> faceOf (const juce::Component& c)
     {
@@ -325,6 +333,22 @@ public:
         if (isStepButton (b))
         {
             drawStepButton (g, b, t, over, down);
+            return;
+        }
+
+        if (isRingButton (b) && ! on)
+        {
+            // unlit face + two-tone ring (outer edge by panel brightness, inner ledOn)
+            const auto panel = t.panelTop.interpolatedWith (t.panelBottom, 0.5f);
+            const bool lightPanel = panel.getPerceivedBrightness() > 0.45f;
+            const juce::Colour edge = lightPanel ? juce::Colour (0xff14171a) : juce::Colours::white;
+            auto face = b.getLocalBounds().toFloat().reduced (3.0f, 3.0f);
+            if (down) face.translate (0.0f, 1.0f);
+            g.setColour (t.btnLedge.withAlpha (0.6f)); g.fillRoundedRectangle (face.translated (0.0f, 2.0f), 4.0f);
+            g.setColour (t.btnTop); g.fillRoundedRectangle (face, 4.0f);
+            g.setColour (edge); g.drawRoundedRectangle (face.withTrimmedLeft (1).withTrimmedTop (1), 3.0f, 1.0f);
+            g.setColour (t.ledOn); g.drawRoundedRectangle (face.withTrimmedLeft (2).withTrimmedTop (2), 3.0f, 1.0f);
+            if (over) { g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (face, 4.0f); }
             return;
         }
 
