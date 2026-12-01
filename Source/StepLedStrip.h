@@ -38,7 +38,16 @@ public:
             }
             g.setColour (on ? t.ledOn : t.ledOff);
             g.fillRoundedRectangle (led, 2.0f);
-            if (! on)
+            if (on)
+            {
+                // bright LED with a white core (playhead)
+                juce::Rectangle<float> core (led.getX() + led.getWidth() * 0.3f,
+                                             led.getY() + led.getHeight() * 0.3f,
+                                             led.getWidth() * 0.4f, led.getHeight() * 0.4f);
+                g.setColour (juce::Colours::white.withAlpha (0.9f));
+                g.fillRoundedRectangle (core, 1.5f);
+            }
+            else
             {
                 g.setColour (juce::Colours::black.withAlpha (0.6f));
                 g.fillRect (led.getX() + 1.0f, led.getY(), led.getWidth() - 2.0f, 1.0f);
