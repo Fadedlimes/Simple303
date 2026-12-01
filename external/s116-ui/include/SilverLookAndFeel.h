@@ -482,7 +482,12 @@ public:
        #endif
     }
 
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return S116::skin().mono (13.0f); }
+    juce::Font getComboBoxFont (juce::ComboBox& box) override
+    {
+        // v1.6.2: honour an opt-in "s116Size" property (default 13, unchanged look).
+        const double s = (double) box.getProperties().getWithDefault ("s116Size", 0.0);
+        return S116::skin().mono (s > 0.0 ? (float) s : 13.0f);
+    }
 
     juce::Label* createSliderTextBox (juce::Slider& s) override
     {
