@@ -78,6 +78,8 @@ private:
     S116::ChassisBackground chassisBackground;
     S116::HeaderBar headerBar;
     S116::LcdText headerLcd;
+    juce::StringArray headerLcdLines;
+    void setHeaderLcd (const juce::StringArray& lines) { headerLcdLines = lines; headerLcd.setLines (lines); }
     S116::SectionPanel synthPanel { "SYNTHESIZER" };
     S116::SectionPanel devilFishPanel { "DEVIL FISH" };
     S116::SectionPanel fxDistPanel { "DISTORTION 1" };
@@ -196,6 +198,8 @@ private:
     void auditGrid (bool verbose);
     void auditCombos (bool verbose);
     void auditCapture (bool verbose);
+    void auditTextSize (bool verbose);
+    void auditGesture (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }

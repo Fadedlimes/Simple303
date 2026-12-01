@@ -101,6 +101,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     fxPage.addAndMakeVisible (dlyTimeBox);
     dlyTimeCaption.setJustificationType (juce::Justification::centredLeft);
     S116::layout::styleField (dlyTimeCaption);
+    dlyTimeCaption.getProperties().set ("s116Size", S303Text::fieldLabel);
     dlyTimeCaption.setText ("TIME", juce::dontSendNotification);
     dlyTimeCaption.setInterceptsMouseClicks (false, false);
     fxPage.addAndMakeVisible (dlyTimeCaption);
@@ -152,7 +153,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     headerBar.addAndMakeVisible (settingsTabBtn);
     headerBar.addAndMakeVisible (headerLcd);
     headerBar.setLogo ("S", "-", "303");
-    headerLcd.setLines ({ "S-303", "READY" });
+    setHeaderLcd ({ "S-303", "READY" });
 
     // ---- 16 pitch knobs + 3x16 step buttons ----
     for (int i = 0; i < 16; ++i)
@@ -332,11 +333,13 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
     chassisCaption.setJustificationType (juce::Justification::centredLeft);
     S116::layout::styleField (chassisCaption);
+    chassisCaption.getProperties().set ("s116Size", S303Text::fieldLabel);
     chassisCaption.setText ("CHASSIS", juce::dontSendNotification);
     chassisCaption.setInterceptsMouseClicks (false, false);
     settingsPage.addAndMakeVisible (chassisCaption);
     themeCaption.setJustificationType (juce::Justification::centredLeft);
     S116::layout::styleField (themeCaption);
+    themeCaption.getProperties().set ("s116Size", S303Text::fieldLabel);
     themeCaption.setText ("LED COLOUR", juce::dontSendNotification);
     themeCaption.setInterceptsMouseClicks (false, false);
     settingsPage.addAndMakeVisible (themeCaption);
@@ -620,10 +623,12 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     const int knobCell = 64;   // Small body 42 + halo 11
     const int titleBand = 24;  // compact panel title band
     const int topY = titleBand + 8;   // >=8px below the title band
+    const int availH = contentH - topY - 4;   // space below the title band
+    auto vstart = [availH, topY] (int blockH) { return topY + juce::jmax (0, (availH - blockH) / 2); };   // vertically centre
 
     // distribute n knobs on equal-width columns centred in the panel; knobs/captions
     // are children of fxPage, so use absolute (fxPage) coordinates.
-    auto row = [knobCell, titleBand] (juce::Slider* ks[], juce::Label* cs[], int n, juce::Rectangle<int> panel, int y) {
+    auto row = [knobCell] (juce::Slider* ks[], juce::Label* cs[], int n, juce::Rectangle<int> panel, int y) {
         const int innerX = panel.getX() + 4;
         const int innerW = panel.getWidth() - 8;
         const int colW = innerW / n;
@@ -635,33 +640,38 @@ void Simple303AudioProcessorEditor::layoutFxPage()
             cs[i]->setBounds (x, y + knobCell + 8, knobCell, 16);   // 8px caption->next gap
         }
     };
+    const int rowH = knobCell + 8 + 16;   // knob + gap + caption
 
-    // DISTORTION 1: DIST TONE LEVEL MIX in one row (4 equal columns)
+    // DISTORTION 1: 1 row, vertically centred
     juce::Slider* d1[4] = { &ds1DistKnob, &ds1ToneKnob, &ds1LevelKnob, &ds1MixKnob };
     juce::Label* d1c[4] = { fxCaptions[0].get(), fxCaptions[1].get(), fxCaptions[2].get(), fxCaptions[3].get() };
-    row (d1, d1c, 4, fxDistPanel.getBounds(), topY);
+    row (d1, d1c, 4, fxDistPanel.getBounds(), vstart (rowH));
 
-    // STEREO SYNCED DELAY: TIME field+combo (140px, centred) top, FEEDBACK+MIX on
-    // 2 columns below, PING PONG centred under them.
+    // STEREO SYNCED DELAY: TIME field+combo (140px) top, FEEDBACK+MIX 2 cols, PING PONG centred.
     const int delayX = fxDelayPanel.getX() + 4;
     const int delayW = fxDelayPanel.getWidth() - 8;
-    dlyTimeCaption.setBounds (delayX, topY, delayW, 16);
     const int comboW = 140;
-    dlyTimeBox.setBounds (delayX + (delayW - comboW) / 2, topY + 20, comboW, 32);
+    const int comboX = delayX + (delayW - comboW) / 2;
+    const int delayBlockH = 20 + 32 + 16 + rowH + 8 + 43;   // label+combo+gap+row+gap+pingpong
+    const int dy = vstart (delayBlockH);
+    dlyTimeCaption.setBounds (comboX, dy, comboW, 16);   // directly above combo, left-aligned to its edge
+    dlyTimeBox.setBounds (comboX, dy + 20, comboW, 32);
     juce::Slider* dl[2] = { &dlyFdbkKnob, &dlyMixKnob };
     juce::Label* dlc[2] = { fxCaptions[4].get(), fxCaptions[5].get() };
-    const int dlY = topY + 20 + 32 + 16;
+    const int dlY = dy + 20 + 32 + 16;
     row (dl, dlc, 2, fxDelayPanel.getBounds(), dlY);
     const int ppW = 120;
-    dlyPingPongToggle.setBounds (S116::buttonBoundsFromFace ({ delayX + (delayW - ppW) / 2, dlY + knobCell + 8 + 16 + 8, ppW, 34 }));
+    dlyPingPongToggle.setBounds (S116::buttonBoundsFromFace ({ delayX + (delayW - ppW) / 2, dlY + rowH + 8, ppW, 34 }));
 
-    // PLATE REVERB: SIZE DECAY PRE-DLY MIX row 1 (4 cols); HPF LPF row 2 (2 cols)
+    // PLATE REVERB: 2 rows (4 + 2 cols), vertically centred
+    const int revBlockH = rowH + 16 + rowH;
+    const int ry = vstart (revBlockH);
     juce::Slider* rv1[4] = { &revSizeKnob, &revDecayKnob, &revPreDlyKnob, &revMixKnob };
     juce::Label* rv1c[4] = { fxCaptions[6].get(), fxCaptions[7].get(), fxCaptions[8].get(), fxCaptions[9].get() };
-    row (rv1, rv1c, 4, fxReverbPanel.getBounds(), topY);
+    row (rv1, rv1c, 4, fxReverbPanel.getBounds(), ry);
     juce::Slider* rv2[2] = { &revHpfKnob, &revLpfKnob };
     juce::Label* rv2c[2] = { fxCaptions[10].get(), fxCaptions[11].get() };
-    row (rv2, rv2c, 2, fxReverbPanel.getBounds(), topY + knobCell + 8 + 16 + 16);
+    row (rv2, rv2c, 2, fxReverbPanel.getBounds(), ry + rowH + 16);
 }
 
 void Simple303AudioProcessorEditor::layoutSettingsPage()
@@ -862,7 +872,7 @@ void Simple303AudioProcessorEditor::timerCallback()
     if (gestureTicksLeft > 0)
     {
         if (--gestureTicksLeft == 0)
-            headerLcd.setLines ({ "S-303", "READY" });
+            setHeaderLcd ({ "S-303", "READY" });
     }
 }
 
@@ -873,7 +883,7 @@ void Simple303AudioProcessorEditor::mouseMove (const juce::MouseEvent& e)
     if (auto* s = dynamic_cast<juce::Slider*> (e.eventComponent))
     {
         gestureText = s->getName().isNotEmpty() ? s->getName() : juce::String ("VALUE");
-        headerLcd.setLines ({ gestureText, sliderValueText (*s) });
+        setHeaderLcd ({ gestureText, sliderValueText (*s) });
         gestureTicksLeft = gestureHoldTicks;
     }
 }
@@ -888,7 +898,7 @@ void Simple303AudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, c
     if (auto* s = dynamic_cast<juce::Slider*> (e.eventComponent))
     {
         gestureText = s->getName().isNotEmpty() ? s->getName() : juce::String ("VALUE");
-        headerLcd.setLines ({ gestureText, sliderValueText (*s) });
+        setHeaderLcd ({ gestureText, sliderValueText (*s) });
         gestureTicksLeft = gestureHoldTicks;
     }
 }
@@ -1299,6 +1309,7 @@ void Simple303AudioProcessorEditor::auditAllPages (bool verbose)
         auditContainLocal (verbose);
         auditCaptions (verbose);
         auditPanelBottom (verbose);
+        auditTextSize (verbose);
     }
     currentTab = savedTab == 0 ? TabView::Synth : savedTab == 1 ? TabView::FxRack : TabView::Settings;
     showPage();
@@ -1506,6 +1517,102 @@ void Simple303AudioProcessorEditor::auditCapture (bool verbose)
     if (verbose) std::cout << "CAPTURE bottom-bar-in-image: " << (barOk ? "PASS" : "FAIL") << std::endl;
 }
 
+// Rendered text size: draw each label to an image, measure glyph bbox height in
+// pixels, compare to the cap-height of the reference font at the target size.
+void Simple303AudioProcessorEditor::auditTextSize (bool verbose)
+{
+    auto glyphHeight = [] (juce::Component& c) -> int {
+        juce::Image img = c.createComponentSnapshot (c.getLocalBounds());
+        int top = img.getHeight(), bot = -1;
+        for (int y = 0; y < img.getHeight(); ++y)
+            for (int x = 0; x < img.getWidth(); ++x)
+                if (img.getPixelAt (x, y).getAlpha() > 10) { top = juce::jmin (top, y); bot = juce::jmax (bot, y); }
+        return bot >= top ? (bot - top + 1) : 0;
+    };
+    // reference cap-height: an actual Label rendered at the target size (same path).
+    auto refHeight = [&glyphHeight] (const juce::String& text, float size, bool mono, bool field) -> int {
+        juce::Label ref (text, text);
+        if (field) S116::layout::styleField (ref); else S116::layout::styleCaption (ref);
+        ref.getProperties().set ("s116Size", size);
+        if (mono) ref.getProperties().set ("s116Mono", true);
+        ref.setSize (200, 40);
+        return glyphHeight (ref);
+    };
+
+    struct Item { juce::Label* l; const char* name; float target; bool mono; bool field; const char* ref; };
+    std::vector<Item> items;
+    auto add = [&] (juce::Label& l, const char* n, float t, bool m, bool f, const char* r) { items.push_back ({ &l, n, t, m, f, r }); };
+
+    if (currentTab == TabView::Synth)
+    {
+        for (auto& c : captions) add (*c, "caption", S303Text::caption, false, false, "TUNING");
+        add (gateRowLabel, "rowlabel", S303Text::fieldLabel, false, true, "GATE");
+        add (accRowLabel, "rowlabel", S303Text::fieldLabel, false, true, "GATE");
+        add (slideRowLabel, "rowlabel", S303Text::fieldLabel, false, true, "GATE");
+    }
+    if (currentTab == TabView::FxRack)
+    {
+        for (auto& c : fxCaptions) add (*c, "fxcap", S303Text::caption, false, false, "DIST");
+        add (dlyTimeCaption, "field", S303Text::fieldLabel, false, true, "TIME");
+    }
+    if (currentTab == TabView::Settings)
+    {
+        add (chassisCaption, "field", S303Text::fieldLabel, false, true, "CHASSIS");
+        add (themeCaption, "field", S303Text::fieldLabel, false, true, "CHASSIS");
+    }
+
+    int bad = 0;
+    for (auto& it : items)
+    {
+        if (it.l->getWidth() < 8) continue;
+        int gh = glyphHeight (*it.l);
+        int ref = refHeight (it.ref, it.target, it.mono, it.field);
+        bool ok = gh >= ref - 1;
+        if (verbose) std::cout << "TEXTSIZE " << it.name << " '" << it.l->getText() << "' glyph=" << gh << " ref=" << ref << (ok ? " PASS" : " FAIL") << std::endl;
+        if (! ok) ++bad;
+    }
+    if (verbose) std::cout << "TEXTSIZE bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// Gesture LCD audit by simulation: hover/drag/wheel show NAME+value, hold 1.5s,
+// then S-303/READY; host automation / preset loads never change it.
+void Simple303AudioProcessorEditor::auditGesture (bool verbose)
+{
+    auto lines = [&] () { return headerLcdLines; };
+    bool ok = true;
+    // simulate a gesture on the cutoff knob (as mouseMove would)
+    gestureText = cutoffKnob.getName().isNotEmpty() ? cutoffKnob.getName() : "CUTOFF";
+    setHeaderLcd ({ gestureText, sliderValueText (cutoffKnob) });
+    gestureTicksLeft = gestureHoldTicks;
+    auto l1 = lines();
+    bool shown = l1.size() >= 2 && l1[0].isNotEmpty() && l1[1].isNotEmpty();
+    if (verbose) std::cout << "GESTURE show: " << (shown ? "PASS" : "FAIL") << " ['" << (l1.size()>0?l1[0]:"") << "' '" << (l1.size()>1?l1[1]:"") << "']" << std::endl;
+    ok = ok && shown;
+    // host automation / preset load must not change it: run timers without gesture
+    for (int i = 0; i < 10; ++i) timerCallback();
+    auto l2 = lines();
+    bool held = l2 == l1;
+    if (verbose) std::cout << "GESTURE hold-no-change: " << (held ? "PASS" : "FAIL") << std::endl;
+    ok = ok && held;
+    // expire the hold (1.5s = 45 ticks); after that returns to S-303/READY
+    for (int i = 0; i < gestureHoldTicks + 5; ++i) timerCallback();
+    auto l3 = lines();
+    bool idle = l3.size() >= 2 && l3[0] == "S-303" && l3[1] == "READY";
+    if (verbose) std::cout << "GESTURE idle: " << (idle ? "PASS" : "FAIL") << " ['" << (l3.size()>0?l3[0]:"") << "' '" << (l3.size()>1?l3[1]:"") << "']" << std::endl;
+    ok = ok && idle;
+    // pitch knob shows note name (textFromValueFunction)
+    gestureText = pitchKnobs[0].getName();
+    setHeaderLcd ({ gestureText, pitchKnobs[0].textFromValueFunction (pitchKnobs[0].getValue()) });
+    gestureTicksLeft = gestureHoldTicks;
+    auto l4 = lines();
+    bool note = l4.size() >= 2 && l4[1].contains (" ");
+    if (verbose) std::cout << "GESTURE pitch-note: " << (note ? "PASS" : "FAIL") << " ['" << (l4.size()>1?l4[1]:"") << "']" << std::endl;
+    ok = ok && note;
+    // reset
+    gestureTicksLeft = 0; setHeaderLcd ({ "S-303", "READY" });
+    if (verbose) std::cout << "GESTURE " << (ok ? "PASS" : "FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1528,6 +1635,8 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditGrid (verbose);
     auditCombos (verbose);
     auditCapture (verbose);
+    auditTextSize (verbose);
+    auditGesture (verbose);
     return true;
 }
 #endif
