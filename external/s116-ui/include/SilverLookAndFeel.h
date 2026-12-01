@@ -345,7 +345,7 @@ public:
             auto face = b.getLocalBounds().toFloat().reduced (3.0f, 3.0f);
             if (down) face.translate (0.0f, 1.0f);
             g.setColour (t.btnLedge.withAlpha (0.6f)); g.fillRoundedRectangle (face.translated (0.0f, 2.0f), 4.0f);
-            g.setColour (t.btnTop); g.fillRoundedRectangle (face, 4.0f);
+            g.setColour (t.ledOff); g.fillRoundedRectangle (face, 4.0f);   // dark unlit face
             g.setColour (edge); g.drawRoundedRectangle (face.withTrimmedLeft (1).withTrimmedTop (1), 3.0f, 1.0f);
             g.setColour (t.ledOn); g.drawRoundedRectangle (face.withTrimmedLeft (2).withTrimmedTop (2), 3.0f, 1.0f);
             if (over) { g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (face, 4.0f); }
