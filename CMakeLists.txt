@@ -62,6 +62,11 @@ target_compile_definitions(Simple303
         NOMINMAX
 )
 
+option(S303_ENABLE_DEBUG_AUDIT "Compile editor audits (default OFF)" OFF)
+if(S303_ENABLE_DEBUG_AUDIT)
+    target_compile_definitions(Simple303 PRIVATE S303_ENABLE_DEBUG_AUDIT=1)
+endif()
+
 target_link_libraries(Simple303
     PRIVATE
         s116_ui

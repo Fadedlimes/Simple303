@@ -31,17 +31,6 @@ public:
     bool isTransPrideTheme = false;
 };
 
-// The kit look-and-feel, with combo text pinned to the C1 constant (14 px).
-// Still the kit's LAF; only the dropdown font is overridden.
-class S303LookAndFeel : public SilverLookAndFeel
-{
-public:
-    juce::Font getComboBoxFont (juce::ComboBox&) override
-    {
-        return S116::skin().ui (S303Text::combo, 0.10f);
-    }
-};
-
 class Simple303AudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer,
                                       private juce::ChangeListener
@@ -80,7 +69,7 @@ private:
     void installFocusFlags (juce::Component& c);
 
     Simple303AudioProcessor& audioProcessor;
-    S303LookAndFeel silverLookAndFeel;   // the one active LAF (kit + combo font)
+    SilverLookAndFeel silverLookAndFeel;   // the one active LAF (kit)
 
     // ---- page containers (visibility toggled per tab) ----
     juce::Component synthPage, fxPage, settingsPage;
@@ -107,6 +96,8 @@ private:
     std::vector<std::unique_ptr<juce::Label>> captions;
     juce::Label* addCaption (const juce::String& text, float size = S303Text::caption);
     juce::Label chassisCaption, themeCaption;
+    std::vector<std::unique_ptr<juce::Label>> fxCaptions;
+    juce::Label* addFxCaption (const juce::String& text);
 
     // ---- 303 & Devil Fish knobs (Small, NoTextBox; values in header LCD) ----
     juce::Slider tuningKnob, waveKnob, cutoffKnob, resonanceKnob, envModKnob,
@@ -118,6 +109,7 @@ private:
 
     // ---- FX 2: Stereo Delay ----
     juce::ComboBox dlyTimeBox;
+    juce::Label dlyTimeCaption;
     juce::Slider dlyFdbkKnob, dlyMixKnob;
     S116::LedButton dlyPingPongToggle { "PING PONG", true };
 
@@ -194,8 +186,14 @@ private:
     void auditTabs (bool verbose);
     void auditPageBank (bool verbose);
     void auditButtonPixels (bool verbose);
+    void auditAllPages (bool verbose);
+    void auditContainLocal (bool verbose);
+    void auditCaptions (bool verbose);
+    void auditFxPlacement (bool verbose);
+    void auditPanelBottom (bool verbose);
 public:
     bool runAudits (bool verbose);
+    void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }
 #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Simple303AudioProcessorEditor)
