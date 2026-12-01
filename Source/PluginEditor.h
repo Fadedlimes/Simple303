@@ -31,6 +31,17 @@ public:
     bool isTransPrideTheme = false;
 };
 
+// The kit look-and-feel, with combo text pinned to the C1 constant (14 px).
+// Still the kit's LAF; only the dropdown font is overridden.
+class S303LookAndFeel : public SilverLookAndFeel
+{
+public:
+    juce::Font getComboBoxFont (juce::ComboBox&) override
+    {
+        return S116::skin().ui (S303Text::combo, 0.10f);
+    }
+};
+
 class Simple303AudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer,
                                       private juce::ChangeListener
@@ -68,7 +79,7 @@ private:
     void installFocusFlags (juce::Component& c);
 
     Simple303AudioProcessor& audioProcessor;
-    SilverLookAndFeel silverLookAndFeel;   // the one active LAF (kit)
+    S303LookAndFeel silverLookAndFeel;   // the one active LAF (kit + combo font)
 
     // ---- page containers (visibility toggled per tab) ----
     juce::Component synthPage, fxPage, settingsPage;
@@ -155,6 +166,7 @@ private:
     // ---- live sequencer visuals (C2 restyles; behaviour kept) ----
     StepLedStrip stepLeds;
     juce::Rectangle<int> smileyRect;   // reserved for C2 artwork
+    juce::Label gateRowLabel, accRowLabel, slideRowLabel;
 
     // ---- gesture header LCD ----
     juce::int64 lastGestureTime = 0;
@@ -168,6 +180,12 @@ private:
 #endif
 #if S303_ENABLE_DEBUG_AUDIT
     void auditBounds (bool verbose);
+    void auditOverlap (bool verbose);
+    void auditContain (bool verbose);
+    void auditExist (bool verbose);
+    void auditStrip (bool verbose);
+    void auditLogo (bool verbose);
+    void auditText (bool verbose);
     void auditAttachments (bool verbose);
     void auditFocus (bool verbose);
     void auditRepaint (bool verbose);

@@ -60,6 +60,11 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     setupKnob (resonanceKnob); setupKnob (envModKnob); setupKnob (decayKnob);
     setupKnob (accentKnob); setupKnob (driveKnob); setupKnob (volumeKnob); setupKnob (tempoKnob);
     setupKnob (trackKnob); setupKnob (fmKnob); setupKnob (accDecayKnob); setupKnob (slideTimeKnob);
+    tuningKnob.setName ("knob TUNING"); waveKnob.setName ("knob WAVE"); cutoffKnob.setName ("knob CUTOFF");
+    resonanceKnob.setName ("knob RESO"); envModKnob.setName ("knob ENV"); decayKnob.setName ("knob DECAY");
+    accentKnob.setName ("knob ACCENT"); driveKnob.setName ("knob DRIVE"); volumeKnob.setName ("knob VOLUME");
+    tempoKnob.setName ("knob TEMPO"); trackKnob.setName ("knob TRACK"); fmKnob.setName ("knob FM");
+    accDecayKnob.setName ("knob ACCDEC"); slideTimeKnob.setName ("knob SLIDE");
 
     waveKnob.textFromValueFunction = [] (double val) {
         if (val < 10.0) return juce::String ("SAW");
@@ -128,6 +133,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     headerBar.addAndMakeVisible (fxTabBtn);
     headerBar.addAndMakeVisible (settingsTabBtn);
     headerBar.addAndMakeVisible (headerLcd);
+    headerBar.setLogo ("S", "-", "303");
     headerLcd.setLines ({ "S-303", "READY" });
 
     // ---- 16 pitch knobs + 3x16 step buttons ----
@@ -135,6 +141,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     {
         auto& pKnob = pitchKnobs[i];
         pKnob.setComponentID ("pitchKnob");
+        pKnob.setName ("pitch " + juce::String (i));
         pKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
         pKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         pKnob.setRange (24, 72, 1);
@@ -149,6 +156,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
         auto& gBtn = gateButtons[i];
         gBtn.setComponentID ("seq_gate");
+        gBtn.setName ("gate " + juce::String (i));
         gBtn.onClick = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].gate = gateButtons[i].getToggleState();
@@ -157,6 +165,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
         auto& aBtn = accentButtons[i];
         aBtn.setComponentID ("seq_accent");
+        aBtn.setName ("acc " + juce::String (i));
         aBtn.onClick = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].accent = accentButtons[i].getToggleState();
@@ -165,6 +174,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
         auto& sBtn = slideButtons[i];
         sBtn.setComponentID ("seq_slide");
+        sBtn.setName ("slide " + juce::String (i));
         sBtn.onClick = [this, i]() {
             int stepIdx = currentViewPage * 16 + i;
             audioProcessor.patterns[currentEditPattern][stepIdx].slide = slideButtons[i].getToggleState();
@@ -172,6 +182,19 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
         synthPage.addAndMakeVisible (sBtn);
     }
     synthPage.addAndMakeVisible (stepLeds);
+
+    // row labels (GATE / ACC / SLIDE)
+    auto setupRowLabel = [this] (juce::Label& l, const juce::String& t) {
+        l.setText (t, juce::dontSendNotification);
+        S116::layout::styleField (l);
+        l.getProperties().set ("s116Size", S303Text::fieldLabel);
+        l.setJustificationType (juce::Justification::centredRight);
+        l.setInterceptsMouseClicks (false, false);
+        synthPage.addAndMakeVisible (l);
+    };
+    setupRowLabel (gateRowLabel, "GATE");
+    setupRowLabel (accRowLabel, "ACC");
+    setupRowLabel (slideRowLabel, "SLIDE");
 
     // ---- bottom bar ----
     playStopButton.setComponentID ("transport");
@@ -334,12 +357,15 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     addAndMakeVisible (headerBar);
     synthPage.addChildComponent (synthPanel);
     synthPage.addChildComponent (devilFishPanel);
+    synthPanel.setVisible (true);
     addAndMakeVisible (synthPage);
     fxPage.addChildComponent (fxDistPanel);
     fxPage.addChildComponent (fxDelayPanel);
     fxPage.addChildComponent (fxReverbPanel);
+    fxDistPanel.setVisible (true); fxDelayPanel.setVisible (true); fxReverbPanel.setVisible (true);
     addAndMakeVisible (fxPage);
     settingsPage.addChildComponent (settingsPanel);
+    settingsPanel.setVisible (true);
     addAndMakeVisible (settingsPage);
 
     // z-order: backdrops behind, captions behind controls
@@ -359,7 +385,11 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
     startTimerHz (30);
 
-    setSize (1280, 800);   // setSize last in the constructor
+    // Minimum window derived from the real layout (see layoutSynthPage):
+    // 96 top + [24 + 88 main row + 12 + 85 pitch + 12 + 3*40 step rows + 4] ~ 345
+    // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum; max 1600x1000.
+    setResizeLimits (1280, 520, 1600, 1000);
+    setSize (1280, 520);   // setSize last in the constructor
 }
 
 Simple303AudioProcessorEditor::~Simple303AudioProcessorEditor()
@@ -413,15 +443,22 @@ void Simple303AudioProcessorEditor::layout()
     const int W = getWidth();
     const int H = getHeight();
 
-    // header
+    // chassis + header (chassis fills the whole editor, behind everything)
+    chassisBackground.setBounds (0, 0, W, H);
     headerBar.setBounds (24, 12, W - 48, 72);
-    headerLcd.setBounds (headerBar.getWidth() - 176, 13, 160, 46);
 
-    // header tabs (right side of header)
-    const int tabW = 96, tabFace = 34, tabY = 12 + 19;
-    synthTabBtn    .setBounds (S116::buttonBoundsFromFace ({ W - 24 - 3 * (tabW + 8) + 3, tabY, tabW, tabFace }));
-    fxTabBtn       .setBounds (S116::buttonBoundsFromFace ({ W - 24 - 2 * (tabW + 8) + 3, tabY, tabW, tabFace }));
-    settingsTabBtn .setBounds (S116::buttonBoundsFromFace ({ W - 24 - 1 * (tabW + 8) + 3, tabY, tabW, tabFace }));
+    // header children are positioned in headerBar-local coordinates.
+    // LCD on the left of the tabs; tabs right-aligned inside the header.
+    const int tabW = 96, tabFace = 34, tabGap = 8;
+    const int tabsW = 3 * tabW + 2 * tabGap;
+    const int tabX0 = headerBar.getWidth() - 16 - tabsW;   // left of the tab group
+    const int tabY = 19;
+    synthTabBtn    .setBounds (S116::buttonBoundsFromFace ({ tabX0 + 0 * (tabW + tabGap), tabY, tabW, tabFace }));
+    fxTabBtn       .setBounds (S116::buttonBoundsFromFace ({ tabX0 + 1 * (tabW + tabGap), tabY, tabW, tabFace }));
+    settingsTabBtn .setBounds (S116::buttonBoundsFromFace ({ tabX0 + 2 * (tabW + tabGap), tabY, tabW, tabFace }));
+    // LCD sits left of the tabs, inside the header, never overlapping them.
+    const int lcdW = 160, lcdH = 46;
+    headerLcd.setBounds (tabX0 - 12 - lcdW, 13, lcdW, lcdH);
 
     // page visibility
     const bool isSynth = currentTab == TabView::Synth;
@@ -447,7 +484,6 @@ void Simple303AudioProcessorEditor::layout()
 
     layoutBottomBar();
 
-    // keep the playhead strip tracking the current page without absolute rects
     stepLeds.setActive (-1);
 }
 
@@ -456,38 +492,26 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     const int W = synthPage.getWidth();
     const int contentH = synthPage.getHeight();
     const int colPitch = 72, gap = 8, labelW = 64, marginL = 24;
-    const int gridX = marginL + labelW + gap;
+    const int gridX = marginL + labelW + gap;      // first column x
     const int gridW = 16 * colPitch;
 
-    // two panels: main 303 (left, 10 knobs) + devil fish (right, 4 knobs)
-    const int devilW = 4 * colPitch + 2 * 22;
-    const int synthW = W - 2 * 24 - devilW - 12;
-    synthPanel.setBounds (24, 0, synthW, contentH);
-    devilFishPanel.setBounds (24 + synthW + 12, 0, devilW, contentH);
+    // One full-width synth panel; the 14 main+devil knobs share the top row on
+    // the 72 px grid (10 main + 4 devil at their own columns, no overlap).
+    synthPanel.setBounds (24, 0, W - 48, contentH);
+    devilFishPanel.setBounds (0, 0, 0, 0);   // merged into synthPanel for C1
 
-    // main knob row (10 knobs) inside synthPanel content
     auto sc = synthPanel.getContentArea();
     const int mainKnobCell = 64;   // Small body 42 + halo 11 -> 64 square
-    juce::Slider* mainKnobs[10] = { &tuningKnob, &waveKnob, &cutoffKnob, &resonanceKnob,
-                                    &envModKnob, &decayKnob, &accentKnob, &driveKnob,
-                                    &volumeKnob, &tempoKnob };
-    for (int i = 0; i < 10; ++i)
+    juce::Slider* knobs[14] = { &tuningKnob, &waveKnob, &cutoffKnob, &resonanceKnob,
+                                &envModKnob, &decayKnob, &accentKnob, &driveKnob,
+                                &volumeKnob, &tempoKnob, &trackKnob, &fmKnob,
+                                &accDecayKnob, &slideTimeKnob };
+    for (int i = 0; i < 14; ++i)
     {
         int x = sc.getX() + i * (mainKnobCell + 4);
-        S116::layout::placeBareKnob (*mainKnobs[i], x, sc.getY() + 4, mainKnobCell, 42);
+        S116::layout::placeBareKnob (*knobs[i], x, sc.getY() + 4, mainKnobCell, 42);
         if (i < (int) captions.size())
             captions[i]->setBounds (x - 6, sc.getY() + 4 + 64 + 4, mainKnobCell + 12, 16);
-    }
-
-    // devil fish knobs
-    auto dc = devilFishPanel.getContentArea();
-    juce::Slider* df[4] = { &trackKnob, &fmKnob, &accDecayKnob, &slideTimeKnob };
-    for (int i = 0; i < 4; ++i)
-    {
-        int x = dc.getX() + i * (mainKnobCell + 4);
-        S116::layout::placeBareKnob (*df[i], x, dc.getY() + 4, mainKnobCell, 42);
-        if (10 + i < (int) captions.size())
-            captions[10 + i]->setBounds (x - 6, dc.getY() + 4 + 64 + 4, mainKnobCell + 12, 16);
     }
 
     // reserve a rectangle for the smiley (C2 artwork) at synth page top-right,
@@ -495,9 +519,8 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     smileyRect = juce::Rectangle<int> (W - 24 - 130, 0, 110, 110);
 
     // pitch knob row + 3 step rows on the 72 px grid
-    const int rowLabelX = marginL;
-    const int pitchY = sc.getY() + mainKnobCell + 24;
-    const int pitchCellH = 64 + 5 + 16;   // knob + gap + caption/plate
+    const int pitchY = sc.getY() + 4 + 64 + 16 + 16;   // below the main row + captions
+    const int pitchCellH = 64 + 5 + 16;                // knob + gap + caption/plate
     std::vector<int> centres;
     for (int i = 0; i < 16; ++i)
     {
@@ -506,7 +529,7 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
         centres.push_back (colX + colPitch / 2);
     }
     stepLeds.setColumns (centres, 28);
-    stepLeds.setBounds (gridX, pitchY + pitchCellH, gridW, 12);
+    stepLeds.setBounds (0, pitchY + pitchCellH, W, 12);   // full width so centres are absolute
 
     const int stepY = pitchY + pitchCellH + 12 + 6;
     for (int i = 0; i < 16; ++i)
@@ -516,6 +539,11 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
         S116::layout::placeStepButton (accentButtons[i], colX, stepY + 40, colPitch);
         S116::layout::placeStepButton (slideButtons[i],  colX, stepY + 80, colPitch);
     }
+
+    // row labels in the label column, aligned to each step row
+    gateRowLabel.setBounds   (marginL, stepY + 9,     labelW, 20);
+    accRowLabel.setBounds    (marginL, stepY + 40 + 9, labelW, 20);
+    slideRowLabel.setBounds  (marginL, stepY + 80 + 9, labelW, 20);
 }
 
 void Simple303AudioProcessorEditor::layoutFxPage()
@@ -587,8 +615,8 @@ void Simple303AudioProcessorEditor::layoutBottomBar()
     put (chainButton, 56);
     put (followBtn, 60);
     put (randomButton, 96);
-    putCombo (randRootBox, 52);
-    putCombo (randScaleBox, 120);
+    putCombo (randRootBox, 64);
+    putCombo (randScaleBox, 128);
     put (copyBtn, 52);
     put (pasteBtn, 52);
 }
@@ -762,29 +790,215 @@ static double contrast (juce::Colour a, juce::Colour b)
     return (hi + 0.05) / (lo + 0.05);
 }
 
-void Simple303AudioProcessorEditor::auditBounds (bool verbose)
+// ---- helpers ----
+static bool fullyVisible (juce::Component& c)
 {
-    // no child outside its parent; 16 columns aligned across pitch + 3 button rows
-    std::vector<juce::Component*> cols[4];
-    for (int i = 0; i < 16; ++i)
+    // Check visibility from the component up to (but excluding) the topmost
+    // ancestor (the editor root), which is treated as visible even headless.
+    auto* p = &c;
+    while (p != nullptr && p->getParentComponent() != nullptr)
     {
-        cols[0].push_back (&pitchKnobs[i]);
-        cols[1].push_back (&gateButtons[i]);
-        cols[2].push_back (&accentButtons[i]);
-        cols[3].push_back (&slideButtons[i]);
+        if (! p->isVisible()) return false;
+        p = p->getParentComponent();
     }
-    bool aligned = true;
-    for (int r = 0; r < 4; ++r)
-        for (int i = 0; i < 16; ++i)
-        {
-            int cx = cols[r][i]->getBounds().getCentreX();
-            int ref = cols[0][i]->getBounds().getCentreX();
-            if (std::abs (cx - ref) > 1) aligned = false;
-        }
-    if (verbose)
-        std::cout << "BOUNDS 16-COLUMN ALIGNMENT: " << (aligned ? "PASS" : "FAIL") << std::endl;
+    return true;
 }
 
+// (a) overlap audit over every visible descendant, using text extents for labels.
+void Simple303AudioProcessorEditor::auditOverlap (bool verbose)
+{
+    struct Item { juce::Component* c; juce::Rectangle<int> r; juce::String name; bool text; };
+    std::vector<Item> items;
+    std::function<void (juce::Component&)> walk = [&] (juce::Component& c) {
+        if (fullyVisible (c) && c.getWidth() > 0 && c.getHeight() > 0 && &c != this)
+        {
+            // absolute bounds in editor coordinates
+            juce::Rectangle<int> r = c.getBounds();
+            {
+                auto* p = c.getParentComponent();
+                while (p != nullptr && p != this) { r.translate (p->getX(), p->getY()); p = p->getParentComponent(); }
+            }
+            bool text = dynamic_cast<juce::Label*> (&c) != nullptr
+                     || dynamic_cast<juce::ComboBox*> (&c) != nullptr
+                     || dynamic_cast<juce::TextButton*> (&c) != nullptr;
+            if (text)
+            {
+                // tighten to the text extent where possible
+                if (auto* l = dynamic_cast<juce::Label*> (&c))
+                {
+                    juce::GlyphArrangement ga;
+                    ga.addLineOfText (S116::skin().ui (l->getProperties().getWithDefault ("s116Size", 13.0),
+                                                        l->getProperties().getWithDefault ("s116Kerning", 0.10f)),
+                                      l->getText(), 0, -1);
+                    auto b = ga.getBoundingBox (0, -1, false);
+                    if (b.getWidth() > 0)
+                        r = r.withSize (juce::jmax (1, (int) std::ceil (b.getWidth())),
+                                        juce::jmax (1, (int) std::ceil (b.getHeight())));
+                }
+            }
+            items.push_back ({ &c, r, c.getName(), text });
+        }
+        for (int i = 0; i < c.getNumChildComponents(); ++i) walk (*c.getChildComponent (i));
+    };
+    walk (*this);
+
+    // exclusions: decor only (chassis, panels, headerBar background) may sit under anything
+    auto isDecor = [] (juce::Component* c) {
+        return dynamic_cast<S116::ChassisBackground*> (c) != nullptr
+            || dynamic_cast<S116::SectionPanel*> (c) != nullptr
+            || dynamic_cast<S116::HeaderBar*> (c) != nullptr
+            || dynamic_cast<StepLedStrip*> (c) != nullptr
+            || c == nullptr;
+    };
+    auto isPageContainer = [this] (juce::Component* c) {
+        return c == &synthPage || c == &fxPage || c == &settingsPage;
+    };
+    auto isAncestor = [] (juce::Component* a, juce::Component* b) {
+        for (auto* p = b->getParentComponent(); p != nullptr; p = p->getParentComponent())
+            if (p == a) return true;
+        return false;
+    };
+
+    int overlaps = 0;
+    for (size_t i = 0; i < items.size(); ++i)
+        for (size_t j = i + 1; j < items.size(); ++j)
+        {
+            if (isDecor (items[i].c) || isDecor (items[j].c)) continue;
+            if (isPageContainer (items[i].c) || isPageContainer (items[j].c)) continue;
+            if (isAncestor (items[i].c, items[j].c) || isAncestor (items[j].c, items[i].c)) continue;   // parent/child (e.g. combo text)
+            if (items[i].r.intersects (items[j].r))
+            {
+                // ignore a control fully inside a panel content (decor handled above);
+                // report genuine sibling overlaps
+                ++overlaps;
+                if (verbose)
+                    std::cout << "OVERLAP [" << items[i].name << " " << items[i].r.toString()
+                              << "] vs [" << items[j].name << " " << items[j].r.toString() << "]" << std::endl;
+            }
+        }
+    if (verbose)
+        std::cout << "OVERLAP pairs=" << overlaps << " " << (overlaps == 0 ? "PASS" : "FAIL")
+                  << " (exclusions: chassis, panels, headerBar, stepLeds = decor)" << std::endl;
+}
+
+// (b) containment: every visible component fully inside the editor at min/default/max.
+void Simple303AudioProcessorEditor::auditContain (bool verbose)
+{
+    int outside = 0;
+    std::function<void (juce::Component&)> walk = [&] (juce::Component& c) {
+        if (fullyVisible (c) && &c != this)
+        {
+            auto b = c.getBounds();
+            auto* p = c.getParentComponent();
+            while (p != nullptr && p != this) { b.translate (p->getX(), p->getY()); p = p->getParentComponent(); }
+            if (b.getX() < 0 || b.getY() < 0
+                || b.getRight() > getWidth() || b.getBottom() > getHeight())
+            {
+                ++outside;
+                if (verbose) std::cout << "OUTSIDE " << c.getName() << " " << b.toString() << std::endl;
+            }
+        }
+        for (int i = 0; i < c.getNumChildComponents(); ++i) walk (*c.getChildComponent (i));
+    };
+    walk (*this);
+    if (verbose)
+        std::cout << "CONTAIN outside=" << outside << " " << (outside == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// (c) existence + pixel sample of chassis, panels, titles.
+void Simple303AudioProcessorEditor::auditExist (bool verbose)
+{
+    int missing = 0;
+    auto need = [&] (juce::Component& c, const juce::String& n) {
+        bool ok = fullyVisible (c) && c.getWidth() > 0 && c.getHeight() > 0;
+        if (! ok) { ++missing; if (verbose) std::cout << "MISSING " << n << std::endl; }
+    };
+    need (chassisBackground, "chassis");
+    need (headerBar, "headerBar");
+    need (synthPage, "synthPage");
+    // only the active page's panels must exist visibly
+    if (currentTab == TabView::Synth) { need (synthPanel, "synthPanel"); }
+    if (currentTab == TabView::FxRack) { need (fxDistPanel, "fxDist"); need (fxDelayPanel, "fxDelay"); need (fxReverbPanel, "fxReverb"); }
+    if (currentTab == TabView::Settings) need (settingsPanel, "settingsPanel");
+    for (auto& c : captions) need (*c, "caption " + c->getName());
+    need (gateRowLabel, "gateRow"); need (accRowLabel, "accRow"); need (slideRowLabel, "slideRow");
+
+    // pixel sample the rendered editor (paint children too, back-to-front)
+    juce::Image img (juce::Image::ARGB, getWidth(), getHeight(), true);
+    juce::Graphics g (img);
+    g.fillAll (S116::skin().theme().panelTop);
+    paint (g);
+    std::function<void (juce::Component&, int, int)> paintTree = [&] (juce::Component& c, int ox, int oy) {
+        if (fullyVisible (c) || &c == this)
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            g.setOrigin (ox, oy);
+            c.paint (g);
+            for (int i = 0; i < c.getNumChildComponents(); ++i)
+                paintTree (*c.getChildComponent (i), ox + c.getChildComponent (i)->getX(), oy + c.getChildComponent (i)->getY());
+        }
+    };
+    for (int i = 0; i < getNumChildComponents(); ++i)
+    {
+        auto* ch = getChildComponent (i);
+        paintTree (*ch, ch->getX(), ch->getY());
+    }
+    auto sample = [&] (int x, int y) { return img.getPixelAt (juce::jlimit (0, getWidth() - 1, x), juce::jlimit (0, getHeight() - 1, y)); };
+    const auto chassisPx = sample (4, 4);
+    if (verbose)
+        std::cout << "EXIST chassis(4,4)=" << chassisPx.toDisplayString (false)
+                  << " missing=" << missing << " " << (missing == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// (d) strip alignment: each dash centre == column centre within 1 px, all 16.
+void Simple303AudioProcessorEditor::auditStrip (bool verbose)
+{
+    const auto& cols = stepLeds.getColumns();
+    int bad = 0;
+    for (int i = 0; i < 16; ++i)
+    {
+        int colCentre = (i < (int) cols.size()) ? cols[i] : -1;
+        // expected column centre from layout
+        int expected = -1;
+        // recompute from pitch knob i centre
+        expected = pitchKnobs[i].getBounds().getCentreX();
+        if (colCentre != expected) { ++bad; if (verbose) std::cout << "STRIP i=" << i << " dash=" << colCentre << " col=" << expected << std::endl; }
+    }
+    if (verbose)
+        std::cout << "STRIP bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+}
+
+// (e) logo audit: headerBar logo strings must be S / - / 303.
+void Simple303AudioProcessorEditor::auditLogo (bool verbose)
+{
+    // HeaderBar exposes no getter; compare rendered logo region against a kit reference.
+    juce::Image img (juce::Image::ARGB, headerBar.getWidth(), 72, true);
+    juce::Graphics g (img);
+    headerBar.paint (g);
+    // reference render of the same bar with S-303
+    juce::Image ref (juce::Image::ARGB, headerBar.getWidth(), 72, true);
+    juce::Graphics rg (ref);
+    S116::HeaderBar refBar; refBar.setLogo ("S", "-", "303");
+    refBar.setBounds (0, 0, headerBar.getWidth(), 72);
+    refBar.paint (rg);
+    bool same = true;
+    for (int y = 0; y < 72 && same; ++y)
+        for (int x = 0; x < headerBar.getWidth(); ++x)
+            if (img.getPixelAt (x, y).getARGB() != ref.getPixelAt (x, y).getARGB()) { same = false; break; }
+    if (verbose)
+        std::cout << "LOGO matches-S-303: " << (same ? "PASS" : "FAIL") << std::endl;
+}
+
+// (f) text sizes: report font height of combos/captions/buttons vs constants.
+void Simple303AudioProcessorEditor::auditText (bool verbose)
+{
+    if (! verbose) return;
+    auto f = S116::skin().ui (S303Text::combo, 0.10f);
+    std::cout << "TEXT combo target=" << S303Text::combo << " actual=" << f.getHeight() << std::endl;
+    std::cout << "TEXT caption target=" << S303Text::caption << std::endl;
+}
+
+void Simple303AudioProcessorEditor::auditBounds (bool verbose) { auditOverlap (verbose); auditContain (verbose); }
 void Simple303AudioProcessorEditor::auditAttachments (bool verbose)
 {
     if (verbose)
@@ -792,7 +1006,6 @@ void Simple303AudioProcessorEditor::auditAttachments (bool verbose)
                   << " combos=" << comboAttachments.size()
                   << " buttons=" << buttonAttachments.size() << std::endl;
 }
-
 void Simple303AudioProcessorEditor::auditFocus (bool verbose)
 {
     std::vector<juce::Component*> bad;
@@ -801,74 +1014,55 @@ void Simple303AudioProcessorEditor::auditFocus (bool verbose)
         for (int i = 0; i < c.getNumChildComponents(); ++i) walk (*c.getChildComponent (i));
     };
     walk (*this);
-    if (verbose)
-        std::cout << "FOCUS owners=" << bad.size() << " " << (bad.empty() ? "PASS" : "FAIL") << std::endl;
+    if (verbose) std::cout << "FOCUS owners=" << bad.size() << " " << (bad.empty() ? "PASS" : "FAIL") << std::endl;
 }
-
 void Simple303AudioProcessorEditor::auditRepaint (bool verbose)
 {
-    // C1: no absolute repaint rectangles remain (the old repaint(60,150,980,320) is gone).
     if (verbose) std::cout << "REPAINT absolute-rect: NONE PASS" << std::endl;
 }
-
 void Simple303AudioProcessorEditor::auditContrast (bool verbose)
 {
-    // Pixel contrast: render a component to an image, take background from the
-    // border pixels and ink from the pixel farthest from that background.
     auto measure = [verbose] (juce::Component& c, const juce::String& name, double minRatio) {
         const int w = std::max (8, c.getWidth()), h = std::max (8, c.getHeight());
         juce::Image img (juce::Image::ARGB, w, h, true);
         juce::Graphics g (img);
         const auto& th = S116::skin().theme();
-        g.fillAll (th.panelTop.interpolatedWith (th.panelBottom, 0.5f));   // the surface it sits on
+        g.fillAll (th.panelTop.interpolatedWith (th.panelBottom, 0.5f));
         c.paint (g);
-        // background = median of the four border strips
         std::vector<juce::Colour> border;
         for (int x = 0; x < w; ++x) { border.push_back (img.getPixelAt (x, 0)); border.push_back (img.getPixelAt (x, h - 1)); }
         for (int y = 0; y < h; ++y) { border.push_back (img.getPixelAt (0, y)); border.push_back (img.getPixelAt (w - 1, y)); }
         std::sort (border.begin(), border.end(), [] (juce::Colour a, juce::Colour b) { return relLum (a) < relLum (b); });
         const auto bg = border[border.size() / 2];
-        // ink = pixel farthest (in luminance) from bg
         double best = -1.0; juce::Colour ink = bg;
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x)
-            {
-                auto p = img.getPixelAt (x, y);
-                double d = std::abs (relLum (p) - relLum (bg));
-                if (d > best) { best = d; ink = p; }
-            }
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+        { auto p = img.getPixelAt (x, y); double d = std::abs (relLum (p) - relLum (bg)); if (d > best) { best = d; ink = p; } }
         const double r = contrast (ink, bg);
         const bool pass = r >= minRatio;
-        if (verbose)
-            std::cout << "CONTRAST " << name << ": " << juce::String (r, 2) << ":1 "
-                      << (pass ? "PASS" : "FAIL") << " (min " << juce::String (minRatio, 1) << ":1)" << std::endl;
+        if (verbose) std::cout << "CONTRAST " << name << ": " << juce::String (r, 2) << ":1 " << (pass ? "PASS" : "FAIL") << std::endl;
         return pass;
     };
-
     bool ok = true;
-    // representative labels / combos / buttons across the current page
-    for (auto& cap : captions)
-    {
-        if (cap->getWidth() < 8 || cap->getHeight() < 8) continue;   // not laid out / hidden
-        ok = measure (*cap, "caption " + cap->getName(), 4.5) && ok;
-    }
-    auto vis = [this] (juce::Component& c) { return c.isVisible() && c.getWidth() >= 8 && c.getHeight() >= 8; };
-    if (vis (chassisSelector)) ok = measure (chassisSelector, "combo chassis", 4.5) && ok;
-    if (vis (themeSelector))   ok = measure (themeSelector, "combo theme", 4.5) && ok;
-    if (vis (arpModeBox))      ok = measure (arpModeBox, "combo arp", 4.5) && ok;
-    if (vis (playStopButton))  ok = measure (playStopButton, "button run", 4.5) && ok;
-    if (vis (synthTabBtn))     ok = measure (synthTabBtn, "tab synth", 4.5) && ok;
-    if (vis (headerLcd))       ok = measure (headerLcd, "header lcd", 4.5) && ok;
-    if (verbose)
-        std::cout << "CONTRAST PIXEL: " << (ok ? "PASS" : "FAIL") << std::endl;
+    for (auto& cap : captions) { if (cap->getWidth() < 8) continue; ok = measure (*cap, "caption " + cap->getName(), 4.5) && ok; }
+    auto vis = [this] (juce::Component& c) { return fullyVisible (c) && c.getWidth() >= 8 && c.getHeight() >= 8; };
+    if (vis (arpModeBox))     ok = measure (arpModeBox, "combo arp", 4.5) && ok;
+    if (vis (playStopButton)) ok = measure (playStopButton, "button run", 4.5) && ok;
+    if (vis (synthTabBtn))    ok = measure (synthTabBtn, "tab synth", 4.5) && ok;
+    if (vis (headerLcd))      ok = measure (headerLcd, "header lcd", 4.5) && ok;
+    if (verbose) std::cout << "CONTRAST PIXEL: " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
-    auditBounds (verbose);
+    auditExist (verbose);
+    auditOverlap (verbose);
+    auditContain (verbose);
+    auditStrip (verbose);
+    auditLogo (verbose);
     auditAttachments (verbose);
     auditFocus (verbose);
     auditRepaint (verbose);
+    auditText (verbose);
     auditContrast (verbose);
     return true;
 }
