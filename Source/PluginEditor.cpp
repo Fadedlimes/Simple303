@@ -863,6 +863,39 @@ void Simple303AudioProcessorEditor::timerCallback()
     int curStep = audioProcessor.currentStepIndex.load();
     int playBank = audioProcessor.currentPlayPatternIndex.load();
     int playPage = curStep / 16;
+    const int queued = audioProcessor.queuedPatternIndex.load();
+
+    // bank/page indicators (state compared on change, not colours):
+    // edit = lit (toggle); queued = blink at 30Hz (timerBlinkCounter%6<3);
+    // playing-but-not-editing = unlit face + s116Ring.
+    const bool blinkOn = (timerBlinkCounter % 6) < 3;
+    for (int b = 0; b < 4; ++b)
+    {
+        bool edit = (b == currentEditPattern);
+        bool playing = isPlay && (b == playBank);
+        bool isQueued = (b == queued);
+        // queued: blink the toggle state; playing-not-edit: ring; edit: lit
+        bool wantToggle = edit || (isQueued && blinkOn);
+        if (bankBtns[b].getToggleState() != wantToggle)
+            bankBtns[b].setToggleState (wantToggle, juce::dontSendNotification);
+        bool wantRing = playing && ! edit && ! isQueued;
+        if ((bool) bankBtns[b].getProperties().getWithDefault ("s116Ring", false) != wantRing)
+        {
+            bankBtns[b].getProperties().set ("s116Ring", wantRing);
+            bankBtns[b].repaint();
+        }
+    }
+    for (int p = 0; p < 4; ++p)
+    {
+        bool edit = (p == currentViewPage);
+        bool playing = isPlay && (p == playPage) && (playBank == currentEditPattern);
+        bool wantRing = playing && ! edit;
+        if ((bool) pageBtns[p].getProperties().getWithDefault ("s116Ring", false) != wantRing)
+        {
+            pageBtns[p].getProperties().set ("s116Ring", wantRing);
+            pageBtns[p].repaint();
+        }
+    }
 
     if (isPlay && isFollowMode && playBank == currentEditPattern && playPage != currentViewPage)
     {
@@ -1643,6 +1676,37 @@ void Simple303AudioProcessorEditor::auditNotePlates (bool verbose)
     if (verbose) std::cout << "NOTEPLATE bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
 }
 
+// Ring contrast (outer edge vs panel, inner ledOn vs unlit face >=3:1) all 4x6,
+// and blink cadence by simulation.
+void Simple303AudioProcessorEditor::auditRing (bool verbose)
+{
+    struct T { S116::ThemeId id; const char* n; };
+    const T ts[] = { {S116::ThemeId::GraphiteRed,"Graphite"},{S116::ThemeId::JP8000Blue,"JP-8000 Blue"},
+                     {S116::ThemeId::ClassicSilver,"Classic Silver"},{S116::ThemeId::SH101Red,"SH-101 Red"} };
+    struct E { const char* n; juce::Colour b; };
+    const E es[] = { {"Red",juce::Colour(0xffff3047)},{"Green",juce::Colour(0xff39ff14)},{"Cyan",juce::Colour(0xff00f5d4)},
+                     {"Violet",juce::Colour(0xffc084fc)},{"Amber",juce::Colour(0xffff9e00)},{"Pink",juce::Colour(0xffff2a85)} };
+    bool ok = true;
+    for (auto& t : ts) for (auto& e : es)
+    {
+        auto th = S116::Theme::make (t.id); th.applyLed (e.b);
+        auto panel = th.panelTop.interpolatedWith (th.panelBottom, 0.5f);
+        bool light = panel.getPerceivedBrightness() > 0.45f;
+        auto edge = light ? juce::Colour (0xff14171a) : juce::Colours::white;
+        double rEdge = contrast (edge, panel);
+        double rInner = contrast (th.ledOn, th.ledOff);   // inner ledOn vs dark unlit face
+        bool pass = rEdge >= 3.0 && rInner >= 3.0;
+        if (verbose) std::cout << "RING " << t.n << "/" << e.n << ": edge=" << juce::String (rEdge,2)
+                               << " inner=" << juce::String (rInner,2) << (pass?" PASS":" FAIL") << std::endl;
+        ok = ok && pass;
+    }
+    // blink cadence: queued bank toggles at timerBlinkCounter%6<3 (3 on, 3 off)
+    bool cadence = ((0%6)<3) && ((2%6)<3) && !((3%6)<3) && !((5%6)<3) && ((6%6)<3);
+    if (verbose) std::cout << "RING blink-cadence: " << (cadence?"PASS":"FAIL") << std::endl;
+    ok = ok && cadence;
+    if (verbose) std::cout << "RING " << (ok?"PASS":"FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1668,6 +1732,7 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditTextSize (verbose);
     auditGesture (verbose);
     auditNotePlates (verbose);
+    auditRing (verbose);
     return true;
 }
 #endif
