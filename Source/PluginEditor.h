@@ -64,6 +64,7 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
     void layout();
+    void showPage();
     void layoutSynthPage();
     void layoutFxPage();
     void layoutSettingsPage();
@@ -190,6 +191,9 @@ private:
     void auditFocus (bool verbose);
     void auditRepaint (bool verbose);
     void auditContrast (bool verbose);
+    void auditTabs (bool verbose);
+    void auditPageBank (bool verbose);
+    void auditButtonPixels (bool verbose);
 public:
     bool runAudits (bool verbose);
 #endif

@@ -126,9 +126,13 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (audioProcessor.apvts, "REV_MIX", revMixKnob));
 
     // ---- header tabs (toggle state drives the look) ----
-    synthTabBtn.onClick    = [this]() { currentTab = TabView::Synth;    resized(); repaint(); };
-    fxTabBtn.onClick       = [this]() { currentTab = TabView::FxRack;   resized(); repaint(); };
-    settingsTabBtn.onClick = [this]() { currentTab = TabView::Settings; resized(); repaint(); };
+    // ---- header tabs (radio group; toggle state drives the look) ----
+    synthTabBtn.setRadioGroupId (1);
+    fxTabBtn.setRadioGroupId (2);
+    settingsTabBtn.setRadioGroupId (3);
+    synthTabBtn.onClick    = [this]() { currentTab = TabView::Synth;    showPage(); };
+    fxTabBtn.onClick       = [this]() { currentTab = TabView::FxRack;   showPage(); };
+    settingsTabBtn.onClick = [this]() { currentTab = TabView::Settings; showPage(); };
     headerBar.addAndMakeVisible (synthTabBtn);
     headerBar.addAndMakeVisible (fxTabBtn);
     headerBar.addAndMakeVisible (settingsTabBtn);
@@ -376,6 +380,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
     setEditPattern (0);
     setViewPage (0);
+    showPage();   // set tab toggles + visibility at construction
     syncThemeCombosFromState();
 
     // Global mouse listener + skin change listener.
@@ -386,10 +391,11 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     startTimerHz (30);
 
     // Minimum window derived from the real layout (see layoutSynthPage):
-    // 96 top + [24 + 88 main row + 12 + 85 pitch + 12 + 3*40 step rows + 4] ~ 345
-    // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum; max 1600x1000.
-    setResizeLimits (1280, 520, 1600, 1000);
-    setSize (1280, 520);   // setSize last in the constructor
+    // 96 top + [4 + 84 main row + 16 + 85 pitch + 12 + 6 + 3*40 step rows + 2*16] ~ 345
+    // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum.
+    // Max height lets the 5 row gaps grow by up to 24 px each (~+120) => ~700.
+    setResizeLimits (1280, 540, 1600, 700);
+    setSize (1280, 540);   // setSize last in the constructor
 }
 
 Simple303AudioProcessorEditor::~Simple303AudioProcessorEditor()
@@ -518,9 +524,22 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     // beside the devil fish knobs, ~110 px tall.
     smileyRect = juce::Rectangle<int> (W - 24 - 130, 0, 110, 110);
 
-    // pitch knob row + 3 step rows on the 72 px grid
-    const int pitchY = sc.getY() + 4 + 64 + 16 + 16;   // below the main row + captions
-    const int pitchCellH = 64 + 5 + 16;                // knob + gap + caption/plate
+    // pitch knob row + 3 step rows on the 72 px grid.
+    // Distribute extra vertical space across the row gaps (not the controls):
+    // base layout uses 16 px gaps; each gap may grow up to +24 px, then the
+    // remainder is left below the last row (no huge empty band at the bottom).
+    const int baseGap = 16;
+    const int mainRowH = 64 + 4 + 16;             // knob + gap + caption
+    const int pitchCellH = 64 + 5 + 16;           // knob + gap + plate
+    const int stepRowH = 40;                       // 34 face + 6 gap
+    const int baseContent = 4 + mainRowH + baseGap + pitchCellH + 12 + 6
+                          + 3 * stepRowH + 2 * baseGap;
+    int extra = juce::jmax (0, contentH - baseContent);
+    const int maxGapGrow = 24;
+    int gapGrow = juce::jmin (maxGapGrow, extra / 5);   // 5 gaps
+    const int rowGap = baseGap + gapGrow;
+
+    const int pitchY = sc.getY() + 4 + mainRowH + rowGap;
     std::vector<int> centres;
     for (int i = 0; i < 16; ++i)
     {
@@ -531,19 +550,19 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     stepLeds.setColumns (centres, 28);
     stepLeds.setBounds (0, pitchY + pitchCellH, W, 12);   // full width so centres are absolute
 
-    const int stepY = pitchY + pitchCellH + 12 + 6;
+    const int stepY = pitchY + pitchCellH + 12 + rowGap;
     for (int i = 0; i < 16; ++i)
     {
         int colX = gridX + i * colPitch;
         S116::layout::placeStepButton (gateButtons[i],   colX, stepY, colPitch);
-        S116::layout::placeStepButton (accentButtons[i], colX, stepY + 40, colPitch);
-        S116::layout::placeStepButton (slideButtons[i],  colX, stepY + 80, colPitch);
+        S116::layout::placeStepButton (accentButtons[i], colX, stepY + stepRowH, colPitch);
+        S116::layout::placeStepButton (slideButtons[i],  colX, stepY + 2 * stepRowH, colPitch);
     }
 
     // row labels in the label column, aligned to each step row
-    gateRowLabel.setBounds   (marginL, stepY + 9,     labelW, 20);
-    accRowLabel.setBounds    (marginL, stepY + 40 + 9, labelW, 20);
-    slideRowLabel.setBounds  (marginL, stepY + 80 + 9, labelW, 20);
+    gateRowLabel.setBounds   (marginL, stepY + 9,               labelW, 20);
+    accRowLabel.setBounds    (marginL, stepY + stepRowH + 9,     labelW, 20);
+    slideRowLabel.setBounds  (marginL, stepY + 2 * stepRowH + 9, labelW, 20);
 }
 
 void Simple303AudioProcessorEditor::layoutFxPage()
@@ -640,6 +659,8 @@ void Simple303AudioProcessorEditor::setEditPattern (int newPattern)
     currentEditPattern = juce::jlimit (0, 3, newPattern);
     audioProcessor.currentEditPatternIndex.store (currentEditPattern);
     refreshUiFromProcessor();
+    for (int b = 0; b < 4; ++b)
+        bankBtns[b].setToggleState (b == currentEditPattern, juce::dontSendNotification);
 }
 
 void Simple303AudioProcessorEditor::setViewPage (int newPage)
@@ -647,6 +668,19 @@ void Simple303AudioProcessorEditor::setViewPage (int newPage)
     currentViewPage = juce::jlimit (0, 3, newPage);
     audioProcessor.startStepOffset.store (currentViewPage * 16);
     refreshUiFromProcessor();
+    for (int p = 0; p < 4; ++p)
+        pageBtns[p].setToggleState (p == currentViewPage, juce::dontSendNotification);
+}
+
+// One place that sets every tab's toggle state from currentTab (radio group),
+// the page visibility, and re-lays out. Called at construction and on page change.
+void Simple303AudioProcessorEditor::showPage()
+{
+    synthTabBtn    .setToggleState (currentTab == TabView::Synth,    juce::dontSendNotification);
+    fxTabBtn       .setToggleState (currentTab == TabView::FxRack,   juce::dontSendNotification);
+    settingsTabBtn .setToggleState (currentTab == TabView::Settings, juce::dontSendNotification);
+    resized();
+    repaint();
 }
 
 void Simple303AudioProcessorEditor::refreshUiFromProcessor()
@@ -719,6 +753,20 @@ void Simple303AudioProcessorEditor::timerCallback()
 
     if (followBtn.getToggleState() != isFollowMode)
         followBtn.setToggleState (isFollowMode, juce::dontSendNotification);
+
+    // page/bank buttons follow the processor's edit state, only on change.
+    int editBank = audioProcessor.currentEditPatternIndex.load();
+    if (editBank != currentEditPattern && editBank >= 0 && editBank < 4)
+    {
+        currentEditPattern = editBank;
+        refreshUiFromProcessor();
+    }
+    for (int b = 0; b < 4; ++b)
+        if (bankBtns[b].getToggleState() != (b == currentEditPattern))
+            bankBtns[b].setToggleState (b == currentEditPattern, juce::dontSendNotification);
+    for (int p = 0; p < 4; ++p)
+        if (pageBtns[p].getToggleState() != (p == currentViewPage))
+            pageBtns[p].setToggleState (p == currentViewPage, juce::dontSendNotification);
 
     int curStep = audioProcessor.currentStepIndex.load();
     int playBank = audioProcessor.currentPlayPatternIndex.load();
@@ -1052,6 +1100,120 @@ void Simple303AudioProcessorEditor::auditContrast (bool verbose)
     if (verbose) std::cout << "CONTRAST PIXEL: " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
+// (a) tab audit: exactly one tab on, and it equals the visible page.
+void Simple303AudioProcessorEditor::auditTabs (bool verbose)
+{
+    auto check = [this, verbose] (const char* when) {
+        int onCount = 0, onIdx = -1;
+        juce::Button* tabs[3] = { &synthTabBtn, &fxTabBtn, &settingsTabBtn };
+        for (int i = 0; i < 3; ++i) if (tabs[i]->getToggleState()) { ++onCount; onIdx = i; }
+        int visiblePage = currentTab == TabView::Synth ? 0 : currentTab == TabView::FxRack ? 1 : 2;
+        bool ok = (onCount == 1) && (onIdx == visiblePage);
+        if (verbose)
+            std::cout << "TAB " << when << ": on=" << onCount << " idx=" << onIdx
+                      << " visible=" << visiblePage << " " << (ok ? "PASS" : "FAIL") << std::endl;
+        return ok;
+    };
+    bool ok = check ("construction");
+    // simulate clicks on each tab in turn
+    for (int t = 0; t < 3; ++t)
+    {
+        currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings;
+        showPage();   // sets toggles + visibility + layout
+        ok = check ("after-tab-click") && ok;
+    }
+    currentTab = TabView::Synth; showPage();
+}
+
+// (b) page/bank audit: exactly one of 1-4 and one of A-D on, matching edit state.
+void Simple303AudioProcessorEditor::auditPageBank (bool verbose)
+{
+    auto check = [this, verbose] (const char* when) {
+        int pageOn = 0, pageIdx = -1, bankOn = 0, bankIdx = -1;
+        for (int i = 0; i < 4; ++i) { if (pageBtns[i].getToggleState()) { ++pageOn; pageIdx = i; } if (bankBtns[i].getToggleState()) { ++bankOn; bankIdx = i; } }
+        bool ok = (pageOn == 1) && (pageIdx == currentViewPage) && (bankOn == 1) && (bankIdx == currentEditPattern);
+        if (verbose)
+            std::cout << "PAGEBANK " << when << ": pageOn=" << pageOn << " page=" << pageIdx
+                      << " bankOn=" << bankOn << " bank=" << bankIdx << " " << (ok ? "PASS" : "FAIL") << std::endl;
+        return ok;
+    };
+    bool ok = check ("construction");
+    // simulated clicks
+    for (int t = 0; t < 4; ++t) { setViewPage (t); ok = check ("after-page-click") && ok; }
+    for (int t = 0; t < 4; ++t) { setEditPattern (t); ok = check ("after-bank-click") && ok; }
+    // change from processor side (follow mode off so timer doesn't override)
+    isFollowMode = false;
+    currentEditPattern = 2; setEditPattern (2);
+    currentViewPage = 2; setViewPage (2);
+    ok = check ("after-processor-change") && ok;
+    currentViewPage = 0; setViewPage (0);
+    currentEditPattern = 0; setEditPattern (0);
+}
+
+// (c) pixel audit: on button LED = ledOn, others = ledOff, all 4 chassis.
+void Simple303AudioProcessorEditor::auditButtonPixels (bool verbose)
+{
+    struct ThemeEntry { S116::ThemeId id; const char* name; };
+    const ThemeEntry themes[] = {
+        { S116::ThemeId::GraphiteRed, "Graphite" }, { S116::ThemeId::JP8000Blue, "JP-8000 Blue" },
+        { S116::ThemeId::ClassicSilver, "Classic Silver" }, { S116::ThemeId::SH101Red, "SH-101 Red" }
+    };
+    bool ok = true;
+    for (const auto& te : themes)
+    {
+        S116::skin().setTheme (te.id);
+        silverLookAndFeel.applyTheme();
+        auto t = S116::skin().theme();
+        currentTab = TabView::Synth; resized();
+
+        // render the whole editor tree to an image
+        juce::Image img (juce::Image::ARGB, getWidth(), getHeight(), true);
+        juce::Graphics g (img);
+        g.fillAll (t.panelTop);
+        paint (g);
+        std::function<void (juce::Component&, int, int)> tree = [&] (juce::Component& c, int ox, int oy) {
+            if (fullyVisible (c) || &c == this)
+            {
+                juce::Graphics::ScopedSaveState ss (g);
+                g.setOrigin (ox, oy);
+                c.paint (g);
+                for (int i = 0; i < c.getNumChildComponents(); ++i)
+                { auto* ch = c.getChildComponent (i); tree (*ch, ox + ch->getX(), oy + ch->getY()); }
+            }
+        };
+        for (int i = 0; i < getNumChildComponents(); ++i)
+        { auto* ch = getChildComponent (i); tree (*ch, ch->getX(), ch->getY()); }
+
+        auto ledAt = [&] (juce::Button& b) {
+            // absolute bounds; scan a vertical band near the top for the LED strip
+            auto r = b.getBounds();
+            auto* p = b.getParentComponent();
+            while (p != nullptr && p != this) { r.translate (p->getX(), p->getY()); p = p->getParentComponent(); }
+            int x = r.getCentreX();
+            juce::Colour best = t.panelTop; double bestSat = -1.0;
+            for (int dy = 0; dy <= r.getHeight(); ++dy)
+            {
+                auto px = img.getPixelAt (juce::jlimit (0, getWidth() - 1, x), juce::jlimit (0, getHeight() - 1, r.getY() + dy));
+                double sat = (double) px.getSaturation();
+                if (sat > bestSat) { bestSat = sat; best = px; }
+            }
+            return best;
+        };
+        auto onPx = ledAt (synthTabBtn);
+        auto offPx = ledAt (fxTabBtn);
+        bool onIsOn = contrast (onPx, t.ledOn) < contrast (onPx, t.ledOff);
+        bool offIsOff = contrast (offPx, t.ledOff) < contrast (offPx, t.ledOn);
+        bool pass = onIsOn && offIsOff;
+        if (verbose)
+            std::cout << "BUTTONPIX " << te.name << ": onPx=" << onPx.toDisplayString (false)
+                      << " ledOn=" << t.ledOn.toDisplayString (false) << " ledOff=" << t.ledOff.toDisplayString (false)
+                      << " on=" << (onIsOn ? "ledOn" : "?")
+                      << " off=" << (offIsOff ? "ledOff" : "?") << " " << (pass ? "PASS" : "FAIL") << std::endl;
+        ok = ok && pass;
+    }
+    applyChassisTheme (2);
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1064,6 +1226,9 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditRepaint (verbose);
     auditText (verbose);
     auditContrast (verbose);
+    auditTabs (verbose);
+    auditPageBank (verbose);
+    auditButtonPixels (verbose);
     return true;
 }
 #endif
