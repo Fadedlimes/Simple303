@@ -470,10 +470,12 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     showPage();
     if (auto* d = std::getenv ("S303_DEMO_STATE"))   // "playing=edit+queued" ring demo
     {
+        int mode = juce::String (d).getIntValue();
         currentEditPattern = 0; audioProcessor.currentEditPatternIndex.store (0);
         audioProcessor.isPlaying.store (true);
-        audioProcessor.currentPlayPatternIndex.store (1);   // bank B playing
-        audioProcessor.queuedPatternIndex.store (2);        // bank C queued
+        audioProcessor.currentPlayPatternIndex.store (mode == 2 ? 0 : 1);   // mode2: A playing+editing
+        audioProcessor.queuedPatternIndex.store (mode == 2 ? -1 : 2);
+        audioProcessor.currentStepIndex.store (5);
         isFollowMode = false;
         refreshUiFromProcessor();
     }
