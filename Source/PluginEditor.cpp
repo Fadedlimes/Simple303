@@ -729,7 +729,6 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     const int knobCell = 64;   // Small body 42 + halo 11
     const int titleBand = 24;  // compact panel title band
     const int topY = titleBand + 8;   // >=8px below the title band
-    const int availH = contentH - topY - 4;   // space below the title band
 
     // distribute n knobs on equal-width columns centred in the panel; knobs/captions
     // are children of fxPage, so use absolute (fxPage) coordinates.
