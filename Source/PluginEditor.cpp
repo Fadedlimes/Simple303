@@ -418,6 +418,15 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 #if S303_ENABLE_DEBUG_AUDIT
     if (auto* t = std::getenv ("S303_START_TAB")) currentTab = (juce::String (t).getIntValue() == 1) ? TabView::FxRack : (juce::String (t).getIntValue() == 2) ? TabView::Settings : TabView::Synth;
     showPage();
+    if (auto* d = std::getenv ("S303_DEMO_STATE"))   // "playing=edit+queued" ring demo
+    {
+        currentEditPattern = 0; audioProcessor.currentEditPatternIndex.store (0);
+        audioProcessor.isPlaying.store (true);
+        audioProcessor.currentPlayPatternIndex.store (1);   // bank B playing
+        audioProcessor.queuedPatternIndex.store (2);        // bank C queued
+        isFollowMode = false;
+        refreshUiFromProcessor();
+    }
 #endif
     syncThemeCombosFromState();
 
@@ -434,6 +443,9 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     // Max height lets the 5 row gaps grow by up to 24 px each (~+120) => ~700.
     setResizeLimits (1280, 600, 1600, 1000);
     setSize (1280, 600);   // setSize last in the constructor
+#if S303_ENABLE_DEBUG_AUDIT
+    if (auto* s = std::getenv ("S303_SIZE")) { auto p = juce::String (s).upToFirstOccurrenceOf ("x", false, false); auto q = juce::String (s).fromFirstOccurrenceOf ("x", false, false); setSize (p.getIntValue(), q.getIntValue()); }
+#endif
 }
 
 Simple303AudioProcessorEditor::~Simple303AudioProcessorEditor()
