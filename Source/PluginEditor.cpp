@@ -494,8 +494,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     // 96 top + [4 + 84 main row + 16 + 85 pitch + 12 + 6 + 3*40 step rows + 2*16] ~ 345
     // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum.
     // Max height lets the 5 row gaps grow by up to 24 px each (~+120) => ~700.
-    setResizeLimits (1600, 580, 1600, 600);
-    setSize (1600, 580);   // setSize last in the constructor
+    setResizeLimits (1328, 626, 1600, 720);
+    setSize (1328, 626);   // setSize last in the constructor
 #if S303_ENABLE_DEBUG_AUDIT
     if (auto* s = std::getenv ("S303_SIZE")) { auto p = juce::String (s).upToFirstOccurrenceOf ("x", false, false); auto q = juce::String (s).fromFirstOccurrenceOf ("x", false, false); setSize (p.getIntValue(), q.getIntValue()); }
     if (auto* sn = std::getenv ("S303_SNAP")) { juce::Timer::callAfterDelay (400, [this, sn]() { setSize (getWidth(), getHeight()); debugSaveScreenshot (sn); juce::MessageManager::getInstance()->stopDispatchLoop(); }); }
@@ -615,7 +615,7 @@ void Simple303AudioProcessorEditor::layout()
 
     // page content areas (below header, above bottom bar)
     const int contentTop = 12 + 72 + 12;
-    const int bottomBarH = 43;
+    const int bottomBarH = 43 * 2 + 6;   // two rows + gap
     const int bottomMargin = 16;
     const int contentH = H - contentTop - bottomBarH - bottomMargin - 8;
 
@@ -787,7 +787,8 @@ void Simple303AudioProcessorEditor::layoutSettingsPage()
     settingsPanel.setBounds (44, 0, W - 88, settingsPage.getHeight());
     auto c = settingsPanel.getContentArea();
     const int pad = 24;   // >=24 px from panel edges
-    const int x = c.getX() + pad;
+    // controls are children of settingsPage, so add the panel's page origin
+    const int x = settingsPanel.getX() + c.getX() + pad;
     int y = c.getY() + pad;
     S116::layout::placeField (chassisSelector, chassisCaption, x, y, 280);
     y += 52 + 16;
@@ -801,46 +802,48 @@ void Simple303AudioProcessorEditor::layoutSettingsPage()
 void Simple303AudioProcessorEditor::layoutBottomBar()
 {
     const int H = getHeight();
-    const int by = H - 16 - 43 + 3;   // face top; 16 px bottom margin
-    const int face = 34;
+    const int face = 34, rowH = 43, rowGap = 6;
+    const int barTop = H - 16 - (2 * rowH + rowGap);   // two rows + 16 bottom margin
     const int openLeft = 44, openRight = getWidth() - 44;
 
-    // groups (each group is a list of controls); first/last flush with the opening,
-    // equal gaps between groups.
     struct Group { std::vector<juce::Component*> items; std::vector<int> widths; bool combo; };
-    std::vector<Group> groups;
-    groups.push_back ({ { &playStopButton, &arpModeBox, &arpHoldBtn }, { 72, 92, 56 }, true });
-    groups.push_back ({ { &pageBtns[0], &pageBtns[1], &pageBtns[2], &pageBtns[3] }, { 34,34,34,34 }, false });
-    groups.push_back ({ { &seqLengthBox }, { 108 }, true });
-    groups.push_back ({ { &bankBtns[0], &bankBtns[1], &bankBtns[2], &bankBtns[3] }, { 34,34,34,34 }, false });
-    groups.push_back ({ { &chainButton, &followBtn, &randomButton }, { 56, 60, 76 }, false });
-    groups.push_back ({ { &randRootBox, &randScaleBox }, { 60, 132 }, true });
-    groups.push_back ({ { &copyBtn, &pasteBtn }, { 52, 52 }, false });
-
-    // natural width = sum of controls + 5px within groups (fixed internal gap)
-    const int innerGap = 10;   // face gap; component gap = 10-6 = 4 (within 4-6)
-    int natural = 0;
-    for (auto& g : groups)
-        for (size_t i = 0; i < g.items.size(); ++i)
-            natural += g.widths[i] + (i + 1 < g.items.size() ? innerGap : 0);
-    const int avail = openRight - openLeft;
-    const int gap = groups.size() > 1 ? juce::jmax (8, (avail - natural) / (int) (groups.size() - 1)) : 8;
-
-    int x = openLeft;
-    for (size_t gi = 0; gi < groups.size(); ++gi)
-    {
-        auto& g = groups[gi];
-        for (size_t i = 0; i < g.items.size(); ++i)
+    auto layoutRow = [openLeft, openRight, face] (std::vector<Group>& groups, int by) {
+        const int innerGap = 10;   // face gap; component gap = 4 (within 4-6)
+        int natural = 0;
+        for (auto& g : groups)
+            for (size_t i = 0; i < g.items.size(); ++i)
+                natural += g.widths[i] + (i + 1 < g.items.size() ? innerGap : 0);
+        const int avail = openRight - openLeft;
+        const int gap = groups.size() > 1 ? juce::jmax (8, (avail - natural) / (int) (groups.size() - 1)) : 8;
+        int x = openLeft;
+        for (size_t gi = 0; gi < groups.size(); ++gi)
         {
-            int w = g.widths[i];
-            if (g.combo)
-                g.items[i]->setBounds (x, by + 1, w, 32);
-            else
-                g.items[i]->setBounds (S116::buttonBoundsFromFace ({ x, by, w, face }));
-            x += w + (i + 1 < g.items.size() ? innerGap : 0);
+            auto& g = groups[gi];
+            for (size_t i = 0; i < g.items.size(); ++i)
+            {
+                int w = g.widths[i];
+                if (g.combo) g.items[i]->setBounds (x, by + 1, w, 32);
+                else         g.items[i]->setBounds (S116::buttonBoundsFromFace ({ x, by, w, face }));
+                x += w + (i + 1 < g.items.size() ? innerGap : 0);
+            }
+            if (gi + 1 < groups.size()) x += gap;
         }
-        if (gi + 1 < groups.size()) x += gap;   // equal gap BETWEEN groups only
-    }
+    };
+
+    // row 1: RUN, ARP combo, HOLD, pages 1-4, length combo
+    std::vector<Group> row1;
+    row1.push_back ({ { &playStopButton, &arpModeBox, &arpHoldBtn }, { 72, 92, 56 }, true });
+    row1.push_back ({ { &pageBtns[0], &pageBtns[1], &pageBtns[2], &pageBtns[3] }, { 34,34,34,34 }, false });
+    row1.push_back ({ { &seqLengthBox }, { 108 }, true });
+    layoutRow (row1, barTop);
+
+    // row 2: banks A-D, CHAIN, FOLLOW, RANDOMIZE, root combo, scale combo, COPY, PASTE
+    std::vector<Group> row2;
+    row2.push_back ({ { &bankBtns[0], &bankBtns[1], &bankBtns[2], &bankBtns[3] }, { 34,34,34,34 }, false });
+    row2.push_back ({ { &chainButton, &followBtn, &randomButton }, { 56, 60, 76 }, false });
+    row2.push_back ({ { &randRootBox, &randScaleBox }, { 60, 128 }, true });
+    row2.push_back ({ { &copyBtn, &pasteBtn }, { 52, 52 }, false });
+    layoutRow (row2, barTop + rowH + rowGap);
 }
 
 //==============================================================================
@@ -2112,7 +2115,10 @@ void Simple303AudioProcessorEditor::auditBottomBar (bool verbose)
     const int openLeft = 44, openRight = getWidth() - 44;
     int firstL = 99999, lastR = -1;
     juce::Component* first = nullptr; juce::Component* last = nullptr;
-    auto add = [&] (juce::Component& c) { auto r = absR(c); if (r.getX()<firstL){firstL=r.getX();first=&c;} if (r.getRight()>lastR){lastR=r.getRight();last=&c;} };
+    auto add = [&] (juce::Component& c) { auto r = absR(c);
+        bool isBtn = dynamic_cast<juce::TextButton*>(&c)!=nullptr;
+        int fl = r.getX() + (isBtn?3:0), fr = r.getRight() - (isBtn?3:0);
+        if (fl<firstL){firstL=fl;first=&c;} if (fr>lastR){lastR=fr;last=&c;} };
     add (playStopButton); add (arpModeBox); add (arpHoldBtn);
     for (auto& b : pageBtns) add (b);
     add (seqLengthBox);
@@ -2223,6 +2229,38 @@ void Simple303AudioProcessorEditor::debugSaveScreenshot (const juce::String& pat
         }
         std::cout << "PNGPLATE row=" << bestY << " runs=" << pngCentres.size() << " groups=" << groups.size()
                   << " bad=" << bad << " " << (bad == 0 && groups.size() >= 16 ? "PASS" : "FAIL") << std::endl;
+
+        // PNG bank/playhead counts: per bank A-D, count lit (ledOn) and ring-edge pixels
+        if (currentTab == TabView::Synth)
+        {
+            auto absR = [this] (juce::Component& c) {
+                auto b = c.getBounds(); auto* p = c.getParentComponent();
+                while (p && p != this) { b.translate(p->getX(),p->getY()); p = p->getParentComponent(); }
+                return b;
+            };
+            auto near = [] (juce::Colour a, juce::Colour b, int tol) {
+                return std::abs((int)a.getRed()-(int)b.getRed())<tol && std::abs((int)a.getGreen()-(int)b.getGreen())<tol && std::abs((int)a.getBlue()-(int)b.getBlue())<tol;
+            };
+            const auto& th = S116::skin().theme();
+            const char* bn[] = {"A","B","C","D"};
+            for (int b = 0; b < 4; ++b)
+            {
+                auto r = absR (bankBtns[b]);
+                int lit = 0, edge = 0;
+                for (int y = r.getY(); y < r.getBottom(); ++y)
+                    for (int x = r.getX(); x < r.getRight(); ++x)
+                    {
+                        auto p = reload.getPixelAt (juce::jlimit(0,reload.getWidth()-1,x), juce::jlimit(0,reload.getHeight()-1,y));
+                        if (near (p, th.ledOn, 30)) ++lit;
+                        else if (near (p, juce::Colours::white, 20) || (p.getPerceivedBrightness()>0.9 && !near(p,th.ledOn,30))) ++edge;
+                    }
+                std::cout << "PNG BANK " << bn[b] << " lit=" << lit << " edge=" << edge << std::endl;
+            }
+            // playhead: find the lit dash (white core) column
+            int playStep = audioProcessor.currentStepIndex.load() % 16;
+            std::cout << "PNG PLAYHEAD procStep=" << audioProcessor.currentStepIndex.load() << " idx0=" << playStep
+                      << " stripActive=" << stepLeds.getActive() << std::endl;
+        }
     }
 #endif
 }
