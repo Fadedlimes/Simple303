@@ -79,7 +79,9 @@ private:
     S116::ChassisBackground chassisBackground;
     S116::HeaderBar headerBar;
     S116::LcdText headerLcd;
-    juce::Label tempoBpmLabel;
+    juce::Label tempoBpmLabel, volumeCaption;
+    juce::TextEditor tempoReadout;
+    bool tempoEditing = false;
     juce::StringArray headerLcdLines;
     void setHeaderLcd (const juce::StringArray& lines) { headerLcdLines = lines; headerLcd.setLines (lines); }
     S116::SectionPanel synthPanel { "SYNTHESIZER" };
@@ -173,6 +175,8 @@ private:
     static constexpr int gestureHoldTicks = 45;   // 1.5 s at 30 Hz
     int gestureTicksLeft = 0;
     juce::String gestureText;
+    int tempoDragStartY = 0;
+    double tempoDragStartVal = 0;
 
     // ---- debug audit (compile-time, default OFF) ----
 #ifndef S303_ENABLE_DEBUG_AUDIT
@@ -209,6 +213,7 @@ private:
     void auditRing (bool verbose);
     void auditSmiley (bool verbose);
     void auditIndicators (bool verbose);
+    void auditEars (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }

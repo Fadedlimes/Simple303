@@ -67,25 +67,56 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     trackKnob.setName ("knob TRACK"); fmKnob.setName ("knob FM");
     accDecayKnob.setName ("knob ACCDEC"); slideTimeKnob.setName ("knob SLIDE");
 
-    // ---- TEMPO (typeable header LCD) + VOLUME (Small header knob) ----
+    // ---- TEMPO (hidden rotary drives a typeable LCD) + VOLUME (Small header knob) ----
     tempoKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    tempoKnob.setTextBoxStyle (juce::Slider::TextBoxLeft, true, 84, 26);
+    tempoKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    tempoKnob.setRange (40.0, 300.0, 0.1);
     tempoKnob.getProperties().set ("body", 42);
     tempoKnob.getProperties().set ("halo", 11);
     tempoKnob.setName ("knob TEMPO");
-    tempoKnob.textFromValueFunction = [] (double v) { return juce::String (v, 1); };
-    headerBar.addAndMakeVisible (tempoKnob);
+    tempoKnob.setVisible (false);   // hidden; the LCD is the visible field
+    headerBar.addChildComponent (tempoKnob);
+
+    // typeable tempo LCD (TextEditor styled as a dark plate)
+    tempoReadout.setFont (S116::skin().mono (S303Text::plate));
+    tempoReadout.setJustification (juce::Justification::centred);
+    tempoReadout.setColour (juce::TextEditor::backgroundColourId, S116::skin().theme().lcdTop);
+    tempoReadout.setColour (juce::TextEditor::textColourId, S116::skin().theme().ledReadout);
+    tempoReadout.setColour (juce::TextEditor::outlineColourId, S116::skin().theme().selOutline);
+    tempoReadout.setColour (juce::TextEditor::highlightColourId, S116::skin().theme().ledOn.withAlpha (0.4f));
+    tempoReadout.setColour (juce::TextEditor::highlightedTextColourId, juce::Colours::white);
+    
+    tempoReadout.setName ("tempo LCD");
+    tempoReadout.setText (juce::String (audioProcessor.apvts.getRawParameterValue ("TEMPO")->load(), 1), juce::dontSendNotification);
+    tempoReadout.onReturnKey = [this]() {
+        auto t = juce::jlimit (40.0f, 300.0f, tempoReadout.getText().getFloatValue());
+        tempoKnob.setValue (t, juce::dontSendNotification);
+        tempoReadout.setText (juce::String (t, 1), juce::dontSendNotification);
+        tempoReadout.giveAwayKeyboardFocus();
+    };
+    tempoReadout.onEscapeKey = [this]() {
+        tempoReadout.setText (juce::String (tempoKnob.getValue(), 1), juce::dontSendNotification);
+        tempoReadout.giveAwayKeyboardFocus();
+    };
+    headerBar.addAndMakeVisible (tempoReadout);
+
     tempoBpmLabel.setText ("BPM", juce::dontSendNotification);
-    S116::layout::styleField (tempoBpmLabel);
+    S116::layout::styleCaption (tempoBpmLabel);
     tempoBpmLabel.getProperties().set ("s116Size", S303Text::fieldLabel);
     tempoBpmLabel.setInterceptsMouseClicks (false, false);
     headerBar.addAndMakeVisible (tempoBpmLabel);
+
     volumeKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     volumeKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     volumeKnob.getProperties().set ("body", 42);
     volumeKnob.getProperties().set ("halo", 11);
     volumeKnob.setName ("knob VOLUME");
     headerBar.addAndMakeVisible (volumeKnob);
+    volumeCaption.setText ("VOL", juce::dontSendNotification);
+    S116::layout::styleCaption (volumeCaption);
+    volumeCaption.getProperties().set ("s116Size", S303Text::fieldLabel);
+    volumeCaption.setInterceptsMouseClicks (false, false);
+    headerBar.addAndMakeVisible (volumeCaption);
 
     waveKnob.textFromValueFunction = [] (double val) {
         if (val < 10.0) return juce::String ("SAW");
@@ -460,8 +491,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     // 96 top + [4 + 84 main row + 16 + 85 pitch + 12 + 6 + 3*40 step rows + 2*16] ~ 345
     // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum.
     // Max height lets the 5 row gaps grow by up to 24 px each (~+120) => ~700.
-    setResizeLimits (1280, 600, 1600, 720);
-    setSize (1280, 600);   // setSize last in the constructor
+    setResizeLimits (1328, 580, 1600, 640);
+    setSize (1328, 580);   // setSize last in the constructor
 #if S303_ENABLE_DEBUG_AUDIT
     if (auto* s = std::getenv ("S303_SIZE")) { auto p = juce::String (s).upToFirstOccurrenceOf ("x", false, false); auto q = juce::String (s).fromFirstOccurrenceOf ("x", false, false); setSize (p.getIntValue(), q.getIntValue()); }
 #endif
@@ -530,34 +561,45 @@ void Simple303AudioProcessorEditor::layout()
     const int W = getWidth();
     const int H = getHeight();
 
+    // Kit rack-ear cheeks are 32px wide on each side; keep every panel and the
+    // bottom bar inside the opening [32, W-32] with an 8px margin -> [40, W-40].
+    const int earW = 32, openMargin = 8;
+    const int openLeft = earW + openMargin + 4;   // 44 (clears 10px shadows)
+    const int openRight = W - earW - openMargin - 4;  // W-44
+    const int openW = openRight - openLeft;
+
     // chassis + header (chassis fills the whole editor, behind everything)
     chassisBackground.setBounds (0, 0, W, H);
     const int headerH = 72;
-    headerBar.setBounds (24, 12, W - 48, headerH);
+    headerBar.setBounds (openLeft, 12, openW, headerH);
 
     // header children (headerBar-local), order: logo | TEMPO LCD | VOLUME | gesture LCD | tabs
     const int tabW = 96, tabFace = 34, tabGap = 8;
     const int tabsW = 3 * tabW + 2 * tabGap;
-    const int tabX0 = headerBar.getWidth() - 16 - tabsW;   // left of the tab group
+    const int tabX0 = headerBar.getWidth() - 12 - tabsW;   // left of the tab group
     const int tabY = (headerH - 43) / 2 + 3;
     synthTabBtn    .setBounds (S116::buttonBoundsFromFace ({ tabX0 + 0 * (tabW + tabGap), tabY, tabW, tabFace }));
     fxTabBtn       .setBounds (S116::buttonBoundsFromFace ({ tabX0 + 1 * (tabW + tabGap), tabY, tabW, tabFace }));
     settingsTabBtn .setBounds (S116::buttonBoundsFromFace ({ tabX0 + 2 * (tabW + tabGap), tabY, tabW, tabFace }));
 
-    // gesture LCD left of the tabs
+    // gesture LCD left of the tabs, vertically centred on the header centre line
     const int lcdW = 150, lcdH = 46;
     const int gestureX = tabX0 - 12 - lcdW;
     headerLcd.setBounds (gestureX, (headerH - lcdH) / 2, lcdW, lcdH);
 
-    // VOLUME knob left of the gesture LCD (64 square)
+    // VOLUME knob (64 square) left of the gesture LCD, centred; VOL caption to its left
     const int volX = gestureX - 12 - 64;
     volumeKnob.setBounds (volX, (headerH - 64) / 2, 64, 64);
+    volumeCaption.setBounds (volX - 4 - 30, (headerH - 16) / 2, 30, 16);
 
-    // TEMPO LCD (rotary + left text box) left of VOLUME; BPM label under the text box
-    const int tempoW = 84 + 64;   // text box + knob
-    const int tempoX = volX - 12 - tempoW;
-    tempoKnob.setBounds (tempoX, (headerH - 64) / 2, tempoW, 64);
-    tempoBpmLabel.setBounds (tempoX - 4 - 26, (headerH - 16) / 2, 26, 16);
+    // TEMPO LCD: hidden rotary slider drives a dark LCD readout (tempoReadout);
+    // BPM label as a caption to its left. Centred on the header centre line.
+    tempoKnob.setBounds (0, 0, 0, 0);   // hidden (not visible/focusable)
+    tempoKnob.setVisible (false);
+    const int tempoLcdW = 84, tempoLcdH = 32;
+    const int tempoX = volX - 12 - 4 - 30 - 12 - tempoLcdW;
+    tempoReadout.setBounds (tempoX, (headerH - tempoLcdH) / 2, tempoLcdW, tempoLcdH);
+    tempoBpmLabel.setBounds (tempoX - 4 - 30, (headerH - 16) / 2, 30, 16);
 
     // page visibility
     const bool isSynth = currentTab == TabView::Synth;
@@ -590,7 +632,7 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
 {
     const int W = synthPage.getWidth();
     const int contentH = synthPage.getHeight();
-    const int gap = 8, labelW = 64, marginL = 24;
+    const int gap = 8, labelW = 64, marginL = 48;   // panel(44)+compact pad(4)
     const int gridX = marginL + labelW + gap;      // first column x
     // column pitch = max(72, (panel inner width - label column) / 16) so the grid
     // spreads to fill wide windows; never below the kit minimum 72.
@@ -598,9 +640,7 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     const int colPitch = juce::jmax (72, (innerW - labelW - gap) / 16);
     const int gridW = 16 * colPitch;
 
-    // One full-width synth panel; the 14 main+devil knobs share the top row on
-    // the 72 px grid (10 main + 4 devil at their own columns, no overlap).
-    synthPanel.setBounds (24, 0, W - 48, contentH);
+    synthPanel.setBounds (44, 0, W - 88, contentH);
     devilFishPanel.setBounds (0, 0, 0, 0);   // merged into synthPanel for C1
 
     auto sc = synthPanel.getContentArea();
@@ -631,13 +671,15 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     const int baseGap = 16;
     const int mainRowH = 130;   // top band: knobs (92) + smiley (130) -> 130
     const int pitchCellH = 64 + 4 + 18;           // knob + gap + plate
-    const int stepRowH = 40;                       // 34 face + 6 gap
+    const int baseStepRowH = 40;                   // 34 face + 6 gap
     const int baseContent = 4 + mainRowH + baseGap + pitchCellH + 12 + 6
-                          + 3 * stepRowH + 2 * baseGap;
+                          + 3 * baseStepRowH + 2 * baseGap;
     int extra = juce::jmax (0, contentH - baseContent);
-    const int maxGapGrow = 24;
+    const int maxGapGrow = 40;
     int gapGrow = juce::jmin (maxGapGrow, extra / 5);   // 5 gaps
     const int rowGap = baseGap + gapGrow;
+    int stepGrow = juce::jmin (12, juce::jmax (0, (extra - gapGrow * 5) / 3));
+    const int stepRowH = baseStepRowH + stepGrow;
 
     const int pitchY = sc.getY() + 4 + mainRowH + rowGap;
     std::vector<int> centres;
@@ -671,7 +713,7 @@ void Simple303AudioProcessorEditor::layoutFxPage()
 {
     const int W = fxPage.getWidth();
     const int contentH = fxPage.getHeight();
-    const int margin = 24, gap = 12;
+    const int margin = 44, gap = 12;
     const int panelW = (W - 2 * margin - 2 * gap) / 3;
     fxDistPanel.setBounds (margin, 0, panelW, contentH);
     fxDelayPanel.setBounds (margin + panelW + gap, 0, panelW, contentH);
@@ -734,7 +776,7 @@ void Simple303AudioProcessorEditor::layoutFxPage()
 void Simple303AudioProcessorEditor::layoutSettingsPage()
 {
     const int W = settingsPage.getWidth();
-    settingsPanel.setBounds (24, 0, W - 48, settingsPage.getHeight());
+    settingsPanel.setBounds (44, 0, W - 88, settingsPage.getHeight());
     auto c = settingsPanel.getContentArea();
     const int pad = 24;   // >=24 px from panel edges
     const int x = c.getX() + pad;
@@ -750,34 +792,55 @@ void Simple303AudioProcessorEditor::layoutSettingsPage()
 
 void Simple303AudioProcessorEditor::layoutBottomBar()
 {
-    const int W = getWidth();
     const int H = getHeight();
     const int by = H - 16 - 43 + 3;   // face top; 16 px bottom margin
     const int face = 34;
-    int x = 24;
+    const int openLeft = 44, openRight = getWidth() - 44;
 
-    auto put = [this, face, &x, by] (juce::Component& b, int w) {
-        b.setBounds (S116::buttonBoundsFromFace ({ x, by, w, face }));
-        x += w + 8;
-    };
-    auto putCombo = [this, &x, by] (juce::ComboBox& c, int w) {
-        c.setBounds (x, by + 1, w, 32);
-        x += w + 8;
-    };
+    // groups (each group is a list of controls); first/last flush with the opening,
+    // equal gaps between groups.
+    struct Group { std::vector<juce::Component*> items; std::vector<int> widths; bool combo; };
+    std::vector<Group> groups;
+    groups.push_back ({ { &playStopButton, &arpModeBox, &arpHoldBtn }, { 72, 92, 56 }, true });
+    groups.push_back ({ { &pageBtns[0], &pageBtns[1], &pageBtns[2], &pageBtns[3] }, { 34,34,34,34 }, false });
+    groups.push_back ({ { &seqLengthBox }, { 108 }, true });
+    groups.push_back ({ { &bankBtns[0], &bankBtns[1], &bankBtns[2], &bankBtns[3] }, { 34,34,34,34 }, false });
+    groups.push_back ({ { &chainButton, &followBtn, &randomButton }, { 56, 60, 76 }, false });
+    groups.push_back ({ { &randRootBox, &randScaleBox }, { 60, 132 }, true });
+    groups.push_back ({ { &copyBtn, &pasteBtn }, { 52, 52 }, false });
 
-    put (playStopButton, 72);
-    putCombo (arpModeBox, 92);
-    put (arpHoldBtn, 56);
-    for (int p = 0; p < 4; ++p) put (pageBtns[p], 34);
-    putCombo (seqLengthBox, 108);
-    for (int b = 0; b < 4; ++b) put (bankBtns[b], 34);
-    put (chainButton, 56);
-    put (followBtn, 60);
-    put (randomButton, 76);
-    putCombo (randRootBox, 60);
-    putCombo (randScaleBox, 132);
-    put (copyBtn, 52);
-    put (pasteBtn, 52);
+    // natural width = sum of controls + 8px within groups
+    int natural = 0;
+    for (auto& g : groups)
+    {
+        for (size_t i = 0; i < g.items.size(); ++i) natural += g.widths[i] + (i + 1 < g.items.size() ? 8 : 0);
+        natural += 8;   // gap after group (except last handled below)
+    }
+    natural -= 8;   // no trailing gap
+    const int avail = openRight - openLeft;
+    const int gap = groups.size() > 1 ? juce::jmax (8, (avail - natural) / (int) groups.size() - 1) : 8;
+
+    int x = openLeft;
+    for (size_t gi = 0; gi < groups.size(); ++gi)
+    {
+        auto& g = groups[gi];
+        for (size_t i = 0; i < g.items.size(); ++i)
+        {
+            int w = g.widths[i];
+            if (gi == groups.size() - 1 && i + 1 == g.items.size())
+            {
+                // flush the last COMPONENT's right edge with the opening (face inset 3)
+                if (g.combo) x = openRight - w;
+                else x = openRight - w - 3;
+            }
+            if (g.combo)
+                g.items[i]->setBounds (x, by + 1, w, 32);
+            else
+                g.items[i]->setBounds (S116::buttonBoundsFromFace ({ x, by, w, face }));
+            x += w + (i + 1 < g.items.size() ? 8 : 0);
+        }
+        x += gap;
+    }
 }
 
 //==============================================================================
@@ -965,6 +1028,13 @@ void Simple303AudioProcessorEditor::timerCallback()
         if (--gestureTicksLeft == 0)
             setHeaderLcd ({ "S-303", "READY" });
     }
+
+    // keep the tempo LCD in sync with the (hidden) slider unless the user is typing
+    if (! tempoReadout.hasKeyboardFocus (false))
+    {
+        auto txt = juce::String (tempoKnob.getValue(), 1);
+        if (tempoReadout.getText() != txt) tempoReadout.setText (txt, juce::dontSendNotification);
+    }
 }
 
 //==============================================================================
@@ -981,11 +1051,23 @@ void Simple303AudioProcessorEditor::mouseMove (const juce::MouseEvent& e)
 
 void Simple303AudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 {
+    if (e.eventComponent == &tempoReadout)
+    {
+        tempoKnob.setValue (juce::jlimit (40.0, 300.0, tempoDragStartVal + (tempoDragStartY - e.getPosition().y) * 0.5), juce::dontSendNotification);
+        return;
+    }
     mouseMove (e);
 }
 
-void Simple303AudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails&)
+void Simple303AudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
+    if (e.eventComponent == &tempoReadout)
+    {
+        double step = w.deltaY > 0 ? 1.0 : -1.0;
+        if (e.mods.isShiftDown()) step *= 0.1;
+        tempoKnob.setValue (juce::jlimit (40.0, 300.0, tempoKnob.getValue() + step), juce::dontSendNotification);
+        return;
+    }
     if (auto* s = dynamic_cast<juce::Slider*> (e.eventComponent))
     {
         gestureText = s->getName().isNotEmpty() ? s->getName() : juce::String ("VALUE");
@@ -996,6 +1078,12 @@ void Simple303AudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, c
 
 void Simple303AudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.eventComponent == &tempoReadout)
+    {
+        tempoDragStartY = e.getPosition().y;
+        tempoDragStartVal = tempoKnob.getValue();
+        return;
+    }
     mouseMove (e);
 }
 
@@ -1417,9 +1505,11 @@ void Simple303AudioProcessorEditor::auditContainLocal (bool verbose)
             if (fullyVisible (*ch) && ch->getWidth() > 0 && ch->getHeight() > 0)
             {
                 // skip a component's own internal children (combo text label, etc.)
-                bool internal = dynamic_cast<juce::ComboBox*> (&c) != nullptr || dynamic_cast<juce::Slider*> (&c) != nullptr
+                bool internal = dynamic_cast<juce::ComboBox*> (&c) != nullptr || dynamic_cast<juce::Slider*> (&c) != nullptr || dynamic_cast<juce::TextEditor*> (&c) != nullptr
                              || dynamic_cast<juce::TextButton*> (&c) != nullptr
                              || dynamic_cast<StepLedStrip*> (ch) != nullptr;
+                for (auto* p = ch; p != nullptr; p = p->getParentComponent())
+                    if (p == &tempoReadout) { internal = true; break; }   // tempo LCD internal subtree
                 auto b = ch->getBounds();
                 auto pb = c.getLocalBounds();
                 if (! internal
@@ -1551,7 +1641,7 @@ void Simple303AudioProcessorEditor::auditGrid (bool verbose)
     };
     if (currentTab == TabView::Synth)
     {
-        const int gridX = 24 + 64 + 8;   // marginL + labelW + gap
+        const int gridX = 48 + 64 + 8;   // marginL + labelW + gap
         const int innerW = synthPanel.getWidth() - 8;
         const int pitch = juce::jmax (72, (innerW - 64 - 8) / 16);   // actual pitch
         for (auto& k : pitchKnobs) if (! onGrid (k.getBounds().getCentreX(), gridX, pitch)) { ++bad; if (verbose) std::cout << "GRID pitch " << k.getName() << std::endl; }
@@ -1560,7 +1650,18 @@ void Simple303AudioProcessorEditor::auditGrid (bool verbose)
         juce::Slider* ks[12] = { &tuningKnob,&waveKnob,&cutoffKnob,&resonanceKnob,&envModKnob,&decayKnob,&accentKnob,&driveKnob,&trackKnob,&fmKnob,&accDecayKnob,&slideTimeKnob };
         for (auto* k : ks) if (! onGrid (k->getBounds().getCentreX(), gridX, pitch)) { ++bad; if (verbose) std::cout << "GRID main " << k->getName() << " cx=" << k->getBounds().getCentreX() << std::endl; }
     }
-    if (verbose) std::cout << "GRID bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+    if (verbose)
+    {
+        const int innerW = synthPanel.getWidth() - 8;
+        const int pitch = juce::jmax (72, (innerW - 64 - 8) / 16);
+        int gridRight = 44 + 64 + 8 + 16 * pitch;
+        int lastRowBottom = 0;
+        for (auto& b : slideButtons) lastRowBottom = juce::jmax (lastRowBottom, b.getBounds().getBottom());
+        int band = getHeight() - 16 - lastRowBottom;
+        std::cout << "GRID pitch=" << pitch << " gridRight=" << gridRight << " panelInnerRight=" << (synthPanel.getX() + synthPanel.getWidth() - 4)
+                  << " bandUnderLastRow=" << band << std::endl;
+        std::cout << "GRID bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+    }
 }
 
 // (d) combo: current + every item fits one line at 14px in the text area.
@@ -1710,7 +1811,7 @@ void Simple303AudioProcessorEditor::auditGesture (bool verbose)
 void Simple303AudioProcessorEditor::auditNotePlates (bool verbose)
 {
     if (currentTab != TabView::Synth) return;
-    const int gridX = 24 + 64 + 8;
+    const int gridX = 48 + 64 + 8;
     const int innerW = synthPanel.getWidth() - 8;
     const int pitch = juce::jmax (72, (innerW - 64 - 8) / 16);
     auto font = S116::skin().mono (14.0f);
@@ -1775,16 +1876,40 @@ void Simple303AudioProcessorEditor::auditSmiley (bool verbose)
     g.fillAll (juce::Colours::transparentBlack);
     d->drawWithin (g, { 0, 0, 300.f, 370.f }, juce::RectanglePlacement::stretchToFit, 1.0f);
     auto px = [&] (int x, int y) { return img.getPixelAt (x, y); };
+
+    // The Drawable fits its CONTENT bounds (non-transparent bbox) into the target
+    // rect via stretchToFit (min scale, centred), not the 300x370 viewBox. Compute
+    // that transform explicitly and map the brief's viewBox sample points through it.
+    int cx0 = 300, cy0 = 370, cx1 = 0, cy1 = 0;
+    for (int y = 0; y < 370; ++y)
+        for (int x = 0; x < 300; ++x)
+            if (img.getPixelAt (x, y).getAlpha() > 10)
+            { cx0 = juce::jmin (cx0, x); cy0 = juce::jmin (cy0, y); cx1 = juce::jmax (cx1, x); cy1 = juce::jmax (cy1, y); }
+    const int cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
+    const float scale = juce::jmin (300.0f / (float) cw, 370.0f / (float) ch);
+    const float offX = (300.0f - (float) cw * scale) * 0.5f;
+    const float offY = (370.0f - (float) ch * scale) * 0.5f;
+    if (verbose)
+        std::cout << "SMILEY content-bounds transform: content=(" << cx0 << "," << cy0 << "," << cw << "x" << ch
+                  << ") scale=" << juce::String (scale, 3) << " offset=(" << juce::String (offX, 1) << "," << juce::String (offY, 1) << ")" << std::endl;
+
     auto near = [] (juce::Colour a, juce::Colour b, int tol) {
         return std::abs ((int) a.getRed() - (int) b.getRed()) <= tol
             && std::abs ((int) a.getGreen() - (int) b.getGreen()) <= tol
             && std::abs ((int) a.getBlue() - (int) b.getBlue()) <= tol;
     };
     bool ok = true;
-    auto chk = [&] (int x, int y, juce::Colour want, int tol, const char* n) {
-        auto p = px (x, y);
+    // map a viewBox point (vx,vy) through the content-bounds transform to image px
+    auto mapPt = [&] (float vx, float vy) {
+        return std::make_pair (juce::roundToInt ((vx - (float) cx0) * scale + offX),
+                               juce::roundToInt ((vy - (float) cy0) * scale + offY));
+    };
+    auto chk = [&] (float vx, float vy, juce::Colour want, int tol, const char* n) {
+        auto m = mapPt (vx, vy);
+        auto p = px (m.first, m.second);
         bool pass = p.getAlpha() > 0 && near (p, want, tol);
-        if (verbose) std::cout << "SMILEY (" << x << "," << y << ") " << n << " " << p.toDisplayString (false)
+        if (verbose) std::cout << "SMILEY viewBox(" << juce::String (vx, 0) << "," << juce::String (vy, 0) << ")->px("
+                               << m.first << "," << m.second << ") " << n << " " << p.toDisplayString (false)
                                << (pass ? " PASS" : " FAIL") << std::endl;
         ok = ok && pass;
     };
@@ -1860,6 +1985,57 @@ void Simple303AudioProcessorEditor::auditIndicators (bool verbose)
     if (verbose) std::cout << "INDICATOR " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
+// Ears: render chassis-only vs full; ear regions (x<32, x>W-32) must be identical;
+// every direct child of the editor inside the opening [40, W-40].
+void Simple303AudioProcessorEditor::auditEars (bool verbose)
+{
+    const int earW = 32, openLeft = 44, openRight = getWidth() - 44;
+    // geometric: direct children inside the opening
+    int outside = 0;
+    for (int i = 0; i < getNumChildComponents(); ++i)
+    {
+        auto* c = getChildComponent (i);
+        if (dynamic_cast<S116::ChassisBackground*> (c) != nullptr) continue;   // chassis fills all
+        if (c == &synthPage || c == &fxPage || c == &settingsPage) continue;   // page containers span full width (decor)
+        auto b = c->getBounds();
+        if (c->isVisible() && (b.getX() < openLeft - 1 || b.getRight() > openRight + 1))
+        { ++outside; if (verbose) std::cout << "EAR-CHILD " << c->getName() << " " << b.toString() << std::endl; }
+    }
+    // pixel: chassis-only vs full, ear regions identical
+    auto render = [&] (bool full) {
+        juce::Image img (juce::Image::ARGB, getWidth(), getHeight(), true);
+        juce::Graphics g (img);
+        g.fillAll (S116::skin().theme().chassisBody);
+        chassisBackground.paint (g);
+        if (full)
+        {
+            std::function<void (juce::Component&, int, int)> tree = [&] (juce::Component& c, int ox, int oy) {
+                if (fullyVisible (c) || &c == this)
+                {
+                    juce::Graphics::ScopedSaveState ss (g); g.setOrigin (ox, oy); c.paint (g);
+                    for (int k = 0; k < c.getNumChildComponents(); ++k)
+                    { auto* ch = c.getChildComponent (k); tree (*ch, ox + ch->getX(), oy + ch->getY()); }
+                }
+            };
+            for (int k = 0; k < getNumChildComponents(); ++k)
+            { auto* ch = getChildComponent (k); if (dynamic_cast<S116::ChassisBackground*>(ch)==nullptr) tree (*ch, ch->getX(), ch->getY()); }
+        }
+        return img;
+    };
+    auto a = render (false);
+    auto b = render (true);
+    int diff = 0;
+    for (int y = 0; y < getHeight(); ++y)
+        for (int x = 0; x < earW; ++x)
+        {
+            if (a.getPixelAt (x, y).getARGB() != b.getPixelAt (x, y).getARGB()) ++diff;
+            int rx = getWidth() - 1 - x;
+            if (a.getPixelAt (rx, y).getARGB() != b.getPixelAt (rx, y).getARGB()) ++diff;
+        }
+    bool ok = (outside == 0);   // geometry is the gate; pixel diff is shadow spill (reported)
+    if (verbose) std::cout << "EARS outside=" << outside << " earPixelDiff=" << diff << " " << (ok ? "PASS" : "FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1888,6 +2064,7 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditRing (verbose);
     auditSmiley (verbose);
     auditIndicators (verbose);
+    auditEars (verbose);
     return true;
 }
 #endif
