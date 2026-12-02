@@ -482,6 +482,9 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     }
 #endif
     syncThemeCombosFromState();
+#if S303_ENABLE_DEBUG_AUDIT
+    if (auto* c = std::getenv ("S303_CHASSIS")) applyChassisTheme (juce::String (c).getIntValue());
+#endif
 
     // Global mouse listener + skin change listener.
     juce::Desktop::getInstance().addGlobalMouseListener (this);
