@@ -495,6 +495,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     setSize (1328, 580);   // setSize last in the constructor
 #if S303_ENABLE_DEBUG_AUDIT
     if (auto* s = std::getenv ("S303_SIZE")) { auto p = juce::String (s).upToFirstOccurrenceOf ("x", false, false); auto q = juce::String (s).fromFirstOccurrenceOf ("x", false, false); setSize (p.getIntValue(), q.getIntValue()); }
+    if (auto* sn = std::getenv ("S303_SNAP")) { juce::Timer::callAfterDelay (400, [this, sn]() { setSize (getWidth(), getHeight()); debugSaveScreenshot (sn); juce::MessageManager::getInstance()->stopDispatchLoop(); }); }
 #endif
 }
 
@@ -633,15 +634,17 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     const int W = synthPage.getWidth();
     const int contentH = synthPage.getHeight();
     const int gap = 8, labelW = 64, marginL = 48;   // panel(44)+compact pad(4)
-    const int gridX = marginL + labelW + gap;      // first column x
-    // column pitch = max(72, (panel inner width - label column) / 16) so the grid
-    // spreads to fill wide windows; never below the kit minimum 72.
-    const int innerW = synthPanel.getWidth() - 8;  // compact left+right padding
-    const int colPitch = juce::jmax (72, (innerW - labelW - gap) / 16);
-    const int gridW = 16 * colPitch;
 
     synthPanel.setBounds (44, 0, W - 88, contentH);
     devilFishPanel.setBounds (0, 0, 0, 0);   // merged into synthPanel for C1
+
+    const int gridX = marginL + labelW + gap;      // first column x
+    // column pitch = max(72, (panel inner width - label column) / 16) so the grid
+    // spreads to fill wide windows; never below the kit minimum 72. Read the panel
+    // width AFTER setBounds (else it uses the stale previous width).
+    const int innerW = synthPanel.getWidth() - 8;  // compact left+right padding
+    const int colPitch = juce::jmax (72, (innerW - labelW - gap) / 16);
+    const int gridW = 16 * colPitch;
 
     auto sc = synthPanel.getContentArea();
     const int mainKnobCell = 64;   // Small body 42 + halo 11 -> 64 square
@@ -723,7 +726,7 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     const int titleBand = 24;  // compact panel title band
     const int topY = titleBand + 8;   // >=8px below the title band
     const int availH = contentH - topY - 4;   // space below the title band
-    auto vstart = [availH, topY] (int blockH) { return topY + juce::jmax (0, (availH - blockH) / 2); };   // vertically centre
+    auto vstartRaw = [availH, topY] (int blockH) { return topY + juce::jmax (0, (availH - blockH) / 2); };
 
     // distribute n knobs on equal-width columns centred in the panel; knobs/captions
     // are children of fxPage, so use absolute (fxPage) coordinates.
@@ -740,11 +743,13 @@ void Simple303AudioProcessorEditor::layoutFxPage()
         }
     };
     const int rowH = knobCell + 8 + 16;   // knob + gap + caption
+    // align the first knob row across all three panels (fixed shared top)
+    const int sharedTop = topY;
 
     // DISTORTION 1: 1 row, vertically centred
     juce::Slider* d1[4] = { &ds1DistKnob, &ds1ToneKnob, &ds1LevelKnob, &ds1MixKnob };
     juce::Label* d1c[4] = { fxCaptions[0].get(), fxCaptions[1].get(), fxCaptions[2].get(), fxCaptions[3].get() };
-    row (d1, d1c, 4, fxDistPanel.getBounds(), vstart (rowH));
+    row (d1, d1c, 4, fxDistPanel.getBounds(), sharedTop);
 
     // STEREO SYNCED DELAY: TIME field+combo (140px) top, FEEDBACK+MIX 2 cols, PING PONG centred.
     const int delayX = fxDelayPanel.getX() + 4;
@@ -752,7 +757,7 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     const int comboW = 140;
     const int comboX = delayX + (delayW - comboW) / 2;
     const int delayBlockH = 20 + 32 + 16 + rowH + 8 + 43;   // label+combo+gap+row+gap+pingpong
-    const int dy = vstart (delayBlockH);
+    const int dy = sharedTop;
     dlyTimeCaption.setBounds (comboX, dy, comboW, 16);   // directly above combo, left-aligned to its edge
     dlyTimeBox.setBounds (comboX, dy + 20, comboW, 32);
     juce::Slider* dl[2] = { &dlyFdbkKnob, &dlyMixKnob };
@@ -764,7 +769,7 @@ void Simple303AudioProcessorEditor::layoutFxPage()
 
     // PLATE REVERB: 2 rows (4 + 2 cols), vertically centred
     const int revBlockH = rowH + 16 + rowH;
-    const int ry = vstart (revBlockH);
+    const int ry = sharedTop;
     juce::Slider* rv1[4] = { &revSizeKnob, &revDecayKnob, &revPreDlyKnob, &revMixKnob };
     juce::Label* rv1c[4] = { fxCaptions[6].get(), fxCaptions[7].get(), fxCaptions[8].get(), fxCaptions[9].get() };
     row (rv1, rv1c, 4, fxReverbPanel.getBounds(), ry);
@@ -2089,10 +2094,67 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 void Simple303AudioProcessorEditor::debugSaveScreenshot (const juce::String& path)
 {
     auto img = createComponentSnapshot (getLocalBounds());
-    auto* f = new juce::File (path);
-    juce::FileOutputStream out (*f);
-    std::unique_ptr<juce::ImageFileFormat> png (juce::ImageFileFormat::findImageFormatForFileExtension (juce::File (path)));
-    if (png != nullptr) png->writeImageToStream (img, out);
+    juce::File f (path);
+    juce::FileOutputStream out (f);
+    juce::PNGImageFormat png;   // stack: findImageFormatForFileExtension returns a non-owned singleton
+    png.writeImageToStream (img, out);
     std::cout << "SCREENSHOT " << path << " build=" S303_BUILD_ID << " size=" << getWidth() << "x" << getHeight() << std::endl;
+
+#if S303_ENABLE_DEBUG_AUDIT
+    // PNG-based plate audit: reload the saved PNG, detect the 16 note plates by
+    // lcdTop colour along the plates' row, compare centres to real components.
+    auto reload = juce::ImageFileFormat::loadFrom (f);
+    if (reload.isValid() && currentTab == TabView::Synth)
+    {
+        auto absCentreX = [this] (juce::Component& c) {
+            auto b = c.getBounds(); auto* p = c.getParentComponent();
+            while (p != nullptr && p != this) { b.translate (p->getX(), p->getY()); p = p->getParentComponent(); }
+            return b.getCentreX();
+        };
+        // find the plate row: scan for the row with the most lcdTop runs
+        const auto& th = S116::skin().theme();
+        auto isPlate = [&] (juce::Colour c) {
+            return std::abs ((int) c.getRed() - (int) th.lcdTop.getRed()) < 12
+                && std::abs ((int) c.getGreen() - (int) th.lcdTop.getGreen()) < 12
+                && std::abs ((int) c.getBlue() - (int) th.lcdTop.getBlue()) < 12;
+        };
+        int bestY = -1, bestRuns = 0;
+        for (int y = 0; y < reload.getHeight(); ++y)
+        {
+            int runs = 0; bool prev = false;
+            for (int x = 0; x < reload.getWidth(); ++x)
+            { bool d = isPlate (reload.getPixelAt (x, y)); if (d && ! prev) ++runs; prev = d; }
+            if (runs > bestRuns) { bestRuns = runs; bestY = y; }
+        }
+        std::vector<int> pngCentres;
+        if (bestY >= 0)
+        {
+            int s = -1;
+            for (int x = 0; x < reload.getWidth(); ++x)
+            {
+                bool d = isPlate (reload.getPixelAt (x, bestY));
+                if (d && s < 0) s = x;
+                if (! d && s >= 0) { pngCentres.push_back ((s + x) / 2); s = -1; }
+            }
+        }
+        // cluster fragmented runs into 16 groups by proximity
+        std::vector<int> groups;
+        for (int c : pngCentres)
+        {
+            if (groups.empty() || c - groups.back() > 40) groups.push_back (c);
+            else groups.back() = (groups.back() + c) / 2;
+        }
+        int bad = 0;
+        int n = juce::jmin (16, (int) groups.size());
+        for (int i = 0; i < n; ++i)
+        {
+            int comp = absCentreX (notePlates[i]);
+            int pngC = groups[i];
+            if (std::abs (comp - pngC) > 2) { ++bad; std::cout << "PNGPLATE " << i << " comp=" << comp << " png=" << pngC << std::endl; }
+        }
+        std::cout << "PNGPLATE row=" << bestY << " runs=" << pngCentres.size() << " groups=" << groups.size()
+                  << " bad=" << bad << " " << (bad == 0 && groups.size() >= 16 ? "PASS" : "FAIL") << std::endl;
+    }
+#endif
 }
 #endif

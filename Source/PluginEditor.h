@@ -122,11 +122,6 @@ private:
     // ---- FX 3: Plate Reverb ----
     juce::Slider revSizeKnob, revDecayKnob, revPreDlyKnob, revHpfKnob, revLpfKnob, revMixKnob;
 
-    // ---- attachments ----
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> comboAttachments;
-    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> buttonAttachments;
-
     // ---- 16 sequencer pitch knobs + 3x16 step buttons ----
     std::array<juce::Slider, 16> pitchKnobs;
     std::array<S116::LcdText, 16> notePlates;
@@ -177,6 +172,11 @@ private:
     juce::String gestureText;
     int tempoDragStartY = 0;
     double tempoDragStartVal = 0;
+
+    // ---- attachments (declared LAST so they are destroyed FIRST, before the controls) ----
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> comboAttachments;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> buttonAttachments;
 
     // ---- debug audit (compile-time, default OFF) ----
 #ifndef S303_ENABLE_DEBUG_AUDIT
