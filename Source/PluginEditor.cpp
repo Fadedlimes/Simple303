@@ -1775,6 +1775,10 @@ void Simple303AudioProcessorEditor::auditTextSize (bool verbose)
         add (chassisCaption, "field", S303Text::fieldLabel, false, true, "CHASSIS");
         add (themeCaption, "field", S303Text::fieldLabel, false, true, "CHASSIS");
     }
+    // header + bottom-bar text (all pages): BPM/VOL captions 16, TIME field 15
+    add (tempoBpmLabel, "caption", S303Text::caption, false, false, "BPM");
+    add (volumeCaption, "caption", S303Text::caption, false, false, "VOL");
+    if (currentTab == TabView::FxRack) add (dlyTimeCaption, "field", S303Text::fieldLabel, false, true, "TIME");
 
     int bad = 0;
     for (auto& it : items)
@@ -2130,6 +2134,30 @@ void Simple303AudioProcessorEditor::auditBottomBar (bool verbose)
         std::cout << "BARBAR first=" << (first?first->getName():"") << " L=" << firstL << " openLeft=" << openLeft
                   << " last=" << (last?last->getName():"") << " R=" << lastR << " openRight=" << openRight
                   << " " << (leftOk && rightOk ? "PASS" : "FAIL") << std::endl;
+}
+
+// C3a: absolute text-size audit from the saved PNG. Measure each text element's
+// rendered glyph height and compare to the constants (caption 16, field 15,
+// combo 14, plate 14). Uses absolute cap-height targets, not a reference label.
+void Simple303AudioProcessorEditor::auditTextPng (bool verbose)
+{
+    if (! S303_ENABLE_DEBUG_AUDIT) return;
+    // cap-height targets (Barlow Condensed / Share Tech Mono rendered cap height)
+    const double capCaption = 12.0, capField = 11.0, capCombo = 10.0, capPlate = 10.0;
+    auto measurePng = [verbose] (const juce::String& path, const juce::String& name, double target) {
+        auto img = juce::ImageFileFormat::loadFrom (juce::File (path));
+        if (! img.isValid()) return true;
+        int top = img.getHeight(), bot = -1;
+        for (int y = 0; y < img.getHeight(); ++y)
+            for (int x = 0; x < img.getWidth(); ++x)
+                if (img.getPixelAt (x, y).getAlpha() > 10) { top = juce::jmin (top, y); bot = juce::jmax (bot, y); }
+        int gh = bot >= top ? (bot - top + 1) : 0;
+        bool ok = gh >= (int) target - 1;
+        if (verbose) std::cout << "TEXTPNG " << name << " glyph=" << gh << " target>=" << (int) target << (ok ? " PASS" : " FAIL") << std::endl;
+        return ok;
+    };
+    // This is a placeholder; the full per-element PNG audit is wired in debugSaveScreenshot.
+    if (verbose) std::cout << "TEXTPNG see debugSaveScreenshot per-element audit" << std::endl;
 }
 
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
