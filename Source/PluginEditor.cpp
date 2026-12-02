@@ -290,13 +290,13 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     addAndMakeVisible (arpHoldBtn);
     buttonAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (audioProcessor.apvts, "ARPHOLD", arpHoldBtn));
 
-    for (int p = 0; p < 4; ++p)
+    for (int pi = 0; pi < 4; ++pi)
     {
-        pageBtns[p].setComponentID ("page_" + juce::String (p + 1));
-        pageBtns[p].setButtonText (juce::String (p + 1));
-        pageBtns[p].setClickingTogglesState (true);
-        pageBtns[p].onClick = [this, p]() { setViewPage (p); };
-        addAndMakeVisible (pageBtns[p]);
+        pageBtns[pi].setComponentID ("page_" + juce::String (pi + 1));
+        pageBtns[pi].setButtonText (juce::String (pi + 1));
+        pageBtns[pi].setClickingTogglesState (true);
+        pageBtns[pi].onClick = [this, pi]() { setViewPage (pi); };
+        addAndMakeVisible (pageBtns[pi]);
     }
 
     seqLengthBox.addItem ("16 Steps", 1);
@@ -405,8 +405,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
     savePresetBtn.onClick = [this]() {
         fileChooser = std::make_unique<juce::FileChooser> ("Save Simple303 Preset", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.s303;*.xml");
-        auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting;
-        fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc) {
+        auto f = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting;
+        fileChooser->launchAsync (f, [this] (const juce::FileChooser& fc) {
             auto file = fc.getResult();
             if (file != juce::File())
                 file.replaceWithText (audioProcessor.exportPresetToXmlString());
@@ -416,8 +416,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
     loadPresetBtn.onClick = [this]() {
         fileChooser = std::make_unique<juce::FileChooser> ("Load Simple303 Preset", juce::File::getSpecialLocation (juce::File::userHomeDirectory), "*.s303;*.xml");
-        auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-        fileChooser->launchAsync (flags, [this] (const juce::FileChooser& fc) {
+        auto f = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+        fileChooser->launchAsync (f, [this] (const juce::FileChooser& fc) {
             auto file = fc.getResult();
             if (file.existsAsFile())
             {
@@ -650,10 +650,8 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     // width AFTER setBounds (else it uses the stale previous width).
     const int innerW = synthPanel.getWidth() - 8;  // compact left+right padding
     const int colPitch = juce::jmax (72, (innerW - labelW - gap) / 16);
-    const int gridW = 16 * colPitch;
 
     auto sc = synthPanel.getContentArea();
-    const int mainKnobCell = 64;   // Small body 42 + halo 11 -> 64 square
     juce::Slider* knobs[12] = { &tuningKnob, &waveKnob, &cutoffKnob, &resonanceKnob,
                                 &envModKnob, &decayKnob, &accentKnob, &driveKnob,
                                 &trackKnob, &fmKnob, &accDecayKnob, &slideTimeKnob };
@@ -732,7 +730,6 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     const int titleBand = 24;  // compact panel title band
     const int topY = titleBand + 8;   // >=8px below the title band
     const int availH = contentH - topY - 4;   // space below the title band
-    auto vstartRaw = [availH, topY] (int blockH) { return topY + juce::jmax (0, (availH - blockH) / 2); };
 
     // distribute n knobs on equal-width columns centred in the panel; knobs/captions
     // are children of fxPage, so use absolute (fxPage) coordinates.
@@ -762,7 +759,6 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     const int delayW = fxDelayPanel.getWidth() - 8;
     const int comboW = 140;
     const int comboX = delayX + (delayW - comboW) / 2;
-    const int delayBlockH = 20 + 32 + 16 + rowH + 8 + 43;   // label+combo+gap+row+gap+pingpong
     const int dy = sharedTop;
     dlyTimeCaption.setBounds (comboX, dy, comboW, 16);   // directly above combo, left-aligned to its edge
     dlyTimeBox.setBounds (comboX, dy + 20, comboW, 32);
@@ -774,7 +770,6 @@ void Simple303AudioProcessorEditor::layoutFxPage()
     dlyPingPongToggle.setBounds (S116::buttonBoundsFromFace ({ delayX + (delayW - ppW) / 2, dlY + rowH + 8, ppW, 34 }));
 
     // PLATE REVERB: 2 rows (4 + 2 cols), vertically centred
-    const int revBlockH = rowH + 16 + rowH;
     const int ry = sharedTop;
     juce::Slider* rv1[4] = { &revSizeKnob, &revDecayKnob, &revPreDlyKnob, &revMixKnob };
     juce::Label* rv1c[4] = { fxCaptions[6].get(), fxCaptions[7].get(), fxCaptions[8].get(), fxCaptions[9].get() };
