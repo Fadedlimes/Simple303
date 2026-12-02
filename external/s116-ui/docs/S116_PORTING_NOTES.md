@@ -162,24 +162,21 @@ additive guidance; the v1.5.1 code and all existing vendored copies are unchange
   without changing the on/off contrast. The `--steps` preview is 1244 px wide (all
   16 columns fit) and audits column 16's centre and fit explicitly.
 
-## Simple303 lessons (v1.6.2 docs)
+## Simple303 lessons (v1.6.6 docs)
 
 - **Stale-layout audit:** build at size A directly vs build at B then resize to A
   (and A->B->A, page order synth,fx,settings,synth); every component's editor-coord
   bounds must be identical. Catches layout functions that read a size before
   `setBounds` updates it (the grid used the previous panel width -> 72 not 89).
 - **Parent-size-before-setBounds:** never read `getWidth()`/`getContentArea()` of a
-  panel before calling `setBounds` on it; set bounds first, then derive pitch from
-  the new width.
-- **Attachment destruction order:** declare `SliderAttachment`/`ComboBoxAttachment`/
-  `ButtonAttachment` vectors LAST so they are destroyed FIRST (before the controls);
-  otherwise `ButtonAttachment::~ButtonAttachment` calls `removeListener` on a freed
-  button (heap-use-after-free).
+  panel before calling `setBounds` on it; set bounds first, then derive pitch.
+- **Attachment destruction order:** declare attachment vectors LAST so they are
+  destroyed FIRST (before the controls); else `ButtonAttachment::~ButtonAttachment`
+  calls `removeListener` on a freed button (heap-use-after-free).
 - **Two-row bars:** a 19-control bar needs ~1511px; split into two rows to keep the
   minimum window ~1328. Each row spans the opening with equal between-group gaps.
 - **CONTAIN-LOCAL parent vs coordinates:** measure each control against the panel
-  that visually contains it (not the page), with the page offset added; controls
-  parented to the page but positioned panel-local hang outside the panel.
+  that visually contains it (not the page), with the page offset added.
 - **ASAN/UBSan:** repeated `createComponentSnapshot` is fine; a bad-free came from
   owning a `findImageFormatForFileExtension` singleton in a `unique_ptr` (use a
   stack `PNGImageFormat`).
