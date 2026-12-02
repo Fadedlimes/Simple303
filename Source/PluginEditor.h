@@ -19,18 +19,7 @@ namespace S303Text
     constexpr float caption   = 16.0f;
     constexpr float fieldLabel = 15.0f;
     constexpr float combo     = 14.0f;
-    constexpr float plate     = 14.0f;
 }
-
-// Legacy look-and-feel. Kept only until C3 (listed for deletion); NOT installed.
-class Simple303LookAndFeel : public juce::LookAndFeel_V4
-{
-public:
-    juce::Colour ledGlowColour      { 0xffff2828 };
-    juce::Colour playheadColour     { 0xffffb703 };
-    const juce::Colour darkCharcoalText { 0xff111215 };
-    bool isTransPrideTheme = false;
-};
 
 class Simple303AudioProcessorEditor : public juce::AudioProcessorEditor,
                                       private juce::Timer,
@@ -166,7 +155,6 @@ private:
     juce::Label gateRowLabel, accRowLabel, slideRowLabel;
 
     // ---- gesture header LCD ----
-    juce::int64 lastGestureTime = 0;
     static constexpr int gestureHoldTicks = 45;   // 1.5 s at 30 Hz
     int gestureTicksLeft = 0;
     juce::String gestureText;
@@ -216,7 +204,6 @@ private:
     void auditEars (bool verbose);
     void auditLayoutConsistency (bool verbose);
     void auditBottomBar (bool verbose);
-    void auditTextPng (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }
