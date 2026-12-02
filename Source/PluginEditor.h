@@ -214,6 +214,8 @@ private:
     void auditSmiley (bool verbose);
     void auditIndicators (bool verbose);
     void auditEars (bool verbose);
+    void auditLayoutConsistency (bool verbose);
+    void auditBottomBar (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }

@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include <functional>
 #include <algorithm>
+#include <map>
 #include <cstdlib>
 
 //==============================================================================
@@ -493,8 +494,8 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     // 96 top + [4 + 84 main row + 16 + 85 pitch + 12 + 6 + 3*40 step rows + 2*16] ~ 345
     // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum.
     // Max height lets the 5 row gaps grow by up to 24 px each (~+120) => ~700.
-    setResizeLimits (1328, 580, 1600, 600);
-    setSize (1328, 580);   // setSize last in the constructor
+    setResizeLimits (1600, 580, 1600, 600);
+    setSize (1600, 580);   // setSize last in the constructor
 #if S303_ENABLE_DEBUG_AUDIT
     if (auto* s = std::getenv ("S303_SIZE")) { auto p = juce::String (s).upToFirstOccurrenceOf ("x", false, false); auto q = juce::String (s).fromFirstOccurrenceOf ("x", false, false); setSize (p.getIntValue(), q.getIntValue()); }
     if (auto* sn = std::getenv ("S303_SNAP")) { juce::Timer::callAfterDelay (400, [this, sn]() { setSize (getWidth(), getHeight()); debugSaveScreenshot (sn); juce::MessageManager::getInstance()->stopDispatchLoop(); }); }
@@ -2061,6 +2062,70 @@ void Simple303AudioProcessorEditor::auditEars (bool verbose)
     if (verbose) std::cout << "EARS outside=" << outside << " earPixelDiff=" << diff << " " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
+// Generic guard: build at size A directly vs build at B then resize to A (and
+// A->B->A, page order synth,fx,settings,synth). Every component's bounds (editor
+// coords) must be identical; any difference is a stale-layout bug.
+void Simple303AudioProcessorEditor::auditLayoutConsistency (bool verbose)
+{
+    auto capture = [this] (std::map<juce::String, juce::Rectangle<int>>& out) {
+        out.clear();
+        std::function<void (juce::Component&)> walk = [&] (juce::Component& c) {
+            if (&c == this) { for (int i=0;i<c.getNumChildComponents();++i) walk(*c.getChildComponent(i)); return; }
+            auto b = c.getBounds(); auto* p = c.getParentComponent();
+            while (p && p != this) { b.translate(p->getX(),p->getY()); p = p->getParentComponent(); }
+            out[c.getName()] = b;
+            for (int i=0;i<c.getNumChildComponents();++i) walk(*c.getChildComponent(i));
+        };
+        for (int i=0;i<getNumChildComponents();++i) walk(*getChildComponent(i));
+    };
+    int savedTab = currentTab==TabView::Synth?0:currentTab==TabView::FxRack?1:2;
+    int bad = 0;
+    const int sizes[][2] = {{1328,580},{1328,820},{1600,600}};
+    for (auto& s : sizes)
+    {
+        for (int t = 0; t < 3; ++t)
+        {
+            currentTab = t==0?TabView::Synth:t==1?TabView::FxRack:TabView::Settings; showPage();
+            setSize(s[0],s[1]);
+            std::map<juce::String,juce::Rectangle<int>> a; capture(a);
+            // resize away and back
+            setSize(s[0]==1600?1328:1600, s[1]==820?580:820);
+            setSize(s[0],s[1]);
+            std::map<juce::String,juce::Rectangle<int>> b; capture(b);
+            for (auto& kv : a)
+                if (b.count(kv.first) && b[kv.first] != kv.second)
+                { ++bad; if (verbose) std::cout << "LAYCONSIST " << kv.first << " " << kv.second.toString() << " vs " << b[kv.first].toString() << std::endl; }
+        }
+    }
+    currentTab = savedTab==0?TabView::Synth:savedTab==1?TabView::FxRack:TabView::Settings; showPage();
+    if (verbose) std::cout << "LAYCONSIST bad=" << bad << " " << (bad==0?"PASS":"FAIL") << std::endl;
+}
+
+// Bottom bar: real component edges inside opening [44, W-44]; first/last flush (1px).
+void Simple303AudioProcessorEditor::auditBottomBar (bool verbose)
+{
+    auto absR = [this] (juce::Component& c) {
+        auto b = c.getBounds(); auto* p = c.getParentComponent();
+        while (p && p != this) { b.translate(p->getX(),p->getY()); p = p->getParentComponent(); }
+        return b;
+    };
+    const int openLeft = 44, openRight = getWidth() - 44;
+    int firstL = 99999, lastR = -1;
+    juce::Component* first = nullptr; juce::Component* last = nullptr;
+    auto add = [&] (juce::Component& c) { auto r = absR(c); if (r.getX()<firstL){firstL=r.getX();first=&c;} if (r.getRight()>lastR){lastR=r.getRight();last=&c;} };
+    add (playStopButton); add (arpModeBox); add (arpHoldBtn);
+    for (auto& b : pageBtns) add (b);
+    add (seqLengthBox);
+    for (auto& b : bankBtns) add (b);
+    add (chainButton); add (followBtn); add (randomButton); add (randRootBox); add (randScaleBox); add (copyBtn); add (pasteBtn);
+    bool leftOk = std::abs (firstL - openLeft) <= 1;
+    bool rightOk = lastR <= openRight + 1;
+    if (verbose)
+        std::cout << "BARBAR first=" << (first?first->getName():"") << " L=" << firstL << " openLeft=" << openLeft
+                  << " last=" << (last?last->getName():"") << " R=" << lastR << " openRight=" << openRight
+                  << " " << (leftOk && rightOk ? "PASS" : "FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -2090,6 +2155,8 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditSmiley (verbose);
     auditIndicators (verbose);
     auditEars (verbose);
+    auditLayoutConsistency (verbose);
+    auditBottomBar (verbose);
     return true;
 }
 
