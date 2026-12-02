@@ -103,7 +103,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
 
     tempoBpmLabel.setText ("BPM", juce::dontSendNotification);
     S116::layout::styleCaption (tempoBpmLabel);
-    tempoBpmLabel.getProperties().set ("s116Size", S303Text::fieldLabel);
+    tempoBpmLabel.getProperties().set ("s116Size", S303Text::caption); tempoBpmLabel.getProperties().set ("s116AutoContrast", true);
     tempoBpmLabel.setInterceptsMouseClicks (false, false);
     headerBar.addAndMakeVisible (tempoBpmLabel);
 
@@ -115,7 +115,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     headerBar.addAndMakeVisible (volumeKnob);
     volumeCaption.setText ("VOL", juce::dontSendNotification);
     S116::layout::styleCaption (volumeCaption);
-    volumeCaption.getProperties().set ("s116Size", S303Text::fieldLabel);
+    volumeCaption.getProperties().set ("s116Size", S303Text::caption); volumeCaption.getProperties().set ("s116AutoContrast", true);
     volumeCaption.setInterceptsMouseClicks (false, false);
     headerBar.addAndMakeVisible (volumeCaption);
 
@@ -1361,6 +1361,36 @@ void Simple303AudioProcessorEditor::auditContrast (bool verbose)
     if (vis (playStopButton)) ok = measure (playStopButton, "button run", 4.5) && ok;
     if (vis (synthTabBtn))    ok = measure (synthTabBtn, "tab synth", 4.5) && ok;
     if (vis (headerLcd))      ok = measure (headerLcd, "header lcd", 4.5) && ok;
+    // header labels across all 4 chassis x 6 LED colours (dark header in light chassis)
+    struct T { S116::ThemeId id; const char* n; };
+    const T ts[] = { {S116::ThemeId::GraphiteRed,"Graphite"},{S116::ThemeId::JP8000Blue,"JP-8000 Blue"},
+                     {S116::ThemeId::ClassicSilver,"Classic Silver"},{S116::ThemeId::SH101Red,"SH-101 Red"} };
+    struct E { const char* n; juce::Colour b; };
+    const E es[] = { {"Red",juce::Colour(0xffff3047)},{"Green",juce::Colour(0xff39ff14)},{"Cyan",juce::Colour(0xff00f5d4)},
+                     {"Violet",juce::Colour(0xffc084fc)},{"Amber",juce::Colour(0xffff9e00)},{"Pink",juce::Colour(0xffff2a85)} };
+    S116::ThemeId savedTheme = S116::skin().themeId();
+    for (auto& t : ts)
+        for (auto& e : es)
+        {
+            S116::skin().setTheme (t.id);
+            S116::skin().setLedColour (e.b);
+            silverLookAndFeel.applyTheme();
+            double lo = 99.0;
+            for (juce::Label* l : { &tempoBpmLabel, &volumeCaption })
+            {
+                auto& th = S116::skin().theme();
+                auto txt = S116::readableTextColour (th.panelTop);   // s116AutoContrast path
+                double r = contrast (txt, th.panelTop);
+                lo = juce::jmin (lo, r);
+                bool pass = r >= 4.5;
+                if (verbose && ! pass) std::cout << "CONTRAST header " << t.n << "/" << e.n << " " << l->getName() << " " << juce::String(r,2) << ":1 FAIL" << std::endl;
+                ok = ok && pass;
+            }
+            if (verbose) std::cout << "CONTRAST header " << t.n << "/" << e.n << " lowest=" << juce::String(lo,2) << ":1" << std::endl;
+        }
+    S116::skin().setTheme (savedTheme);
+    silverLookAndFeel.applyTheme();
+
     if (verbose) std::cout << "CONTRAST PIXEL: " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
