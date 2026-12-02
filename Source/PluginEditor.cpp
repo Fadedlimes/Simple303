@@ -1385,6 +1385,29 @@ void Simple303AudioProcessorEditor::auditContrast (bool verbose)
     S116::skin().setTheme (savedTheme);
     silverLookAndFeel.applyTheme();
 
+    // PNG header contrast: render headerBar, sample BPM/VOL text vs header bg
+    for (auto& t : ts)
+        for (auto& e : es)
+        {
+            S116::skin().setTheme (t.id);
+            S116::skin().setLedColour (e.b);
+            silverLookAndFeel.applyTheme();
+            auto img = headerBar.createComponentSnapshot (headerBar.getLocalBounds());
+            // background = median border; ink = farthest pixel
+            std::vector<juce::Colour> border;
+            for (int x=0;x<img.getWidth();++x){border.push_back(img.getPixelAt(x,0));border.push_back(img.getPixelAt(x,img.getHeight()-1));}
+            std::sort(border.begin(),border.end(),[](juce::Colour a,juce::Colour b){return relLum(a)<relLum(b);});
+        auto bg = border[border.size()/2];
+            double best=-1; juce::Colour ink=bg;
+            for(int y=0;y<img.getHeight();++y)for(int x=0;x<img.getWidth();++x){auto p=img.getPixelAt(x,y);double d=std::abs(relLum(p)-relLum(bg));if(d>best){best=d;ink=p;}}
+            double r = contrast (ink, bg);
+            bool pass = r >= 4.5;
+            if (verbose) std::cout << "CONTRAST headerPNG " << t.n << "/" << e.n << " lowest=" << juce::String(r,2) << ":1 " << (pass?"PASS":"FAIL") << std::endl;
+            ok = ok && pass;
+        }
+    S116::skin().setTheme (savedTheme);
+    silverLookAndFeel.applyTheme();
+
     if (verbose) std::cout << "CONTRAST PIXEL: " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
@@ -2164,6 +2187,26 @@ void Simple303AudioProcessorEditor::auditBottomBar (bool verbose)
 }
 
 
+// Edges: header, page panels, both bar rows share 44..W-44 (real bounds, 1px).
+void Simple303AudioProcessorEditor::auditEdges (bool verbose)
+{
+    const int openLeft = 44, openRight = getWidth() - 44;
+    int bad = 0;
+    auto chk = [&] (juce::Component& c, const char* n) {
+        auto b = c.getBounds();
+        if (std::abs (b.getX() - openLeft) > 1 || std::abs (b.getRight() - openRight) > 1)
+        { ++bad; if (verbose) std::cout << "EDGE " << n << " " << b.toString() << " want [" << openLeft << "," << openRight << "]" << std::endl; }
+    };
+    chk (headerBar, "headerBar");
+    chk (synthPanel, "synthPanel");
+    // bar rows: first/last control FACE edges (component inset 3)
+    auto faceR = [] (juce::Component& c) { auto b = c.getBounds(); return juce::Rectangle<int>(b.getX()+3, b.getY(), b.getWidth()-6, b.getHeight()); };
+    auto f1 = faceR (playStopButton); auto f2 = faceR (pasteBtn);
+    if (std::abs (f1.getX() - openLeft) > 3 || std::abs (f2.getRight() - openRight) > 3)   // 3px = button ledge
+    { ++bad; if (verbose) std::cout << "EDGE bar faces " << f1.toString() << " " << f2.toString() << std::endl; }
+    if (verbose) std::cout << "EDGES bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << " build=" S303_BUILD_ID << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -2195,6 +2238,7 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditEars (verbose);
     auditLayoutConsistency (verbose);
     auditBottomBar (verbose);
+    auditEdges (verbose);
     return true;
 }
 
