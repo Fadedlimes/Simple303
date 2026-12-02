@@ -78,7 +78,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     headerBar.addChildComponent (tempoKnob);
 
     // typeable tempo LCD (TextEditor styled as a dark plate)
-    tempoReadout.setFont (S116::skin().mono (S303Text::plate));
+    tempoReadout.setFont (S116::skin().mono (18.0f));
     tempoReadout.setJustification (juce::Justification::centred);
     tempoReadout.setColour (juce::TextEditor::backgroundColourId, S116::skin().theme().lcdTop);
     tempoReadout.setColour (juce::TextEditor::textColourId, S116::skin().theme().ledReadout);
@@ -491,7 +491,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
     // 96 top + [4 + 84 main row + 16 + 85 pitch + 12 + 6 + 3*40 step rows + 2*16] ~ 345
     // + 43 bottom bar + 16 margin + 8 = ~520. Default = minimum.
     // Max height lets the 5 row gaps grow by up to 24 px each (~+120) => ~700.
-    setResizeLimits (1328, 580, 1600, 640);
+    setResizeLimits (1328, 580, 1600, 600);
     setSize (1328, 580);   // setSize last in the constructor
 #if S303_ENABLE_DEBUG_AUDIT
     if (auto* s = std::getenv ("S303_SIZE")) { auto p = juce::String (s).upToFirstOccurrenceOf ("x", false, false); auto q = juce::String (s).fromFirstOccurrenceOf ("x", false, false); setSize (p.getIntValue(), q.getIntValue()); }
@@ -809,16 +809,14 @@ void Simple303AudioProcessorEditor::layoutBottomBar()
     groups.push_back ({ { &randRootBox, &randScaleBox }, { 60, 132 }, true });
     groups.push_back ({ { &copyBtn, &pasteBtn }, { 52, 52 }, false });
 
-    // natural width = sum of controls + 8px within groups
+    // natural width = sum of controls + 5px within groups (fixed internal gap)
+    const int innerGap = 10;   // face gap; component gap = 10-6 = 4 (within 4-6)
     int natural = 0;
     for (auto& g : groups)
-    {
-        for (size_t i = 0; i < g.items.size(); ++i) natural += g.widths[i] + (i + 1 < g.items.size() ? 8 : 0);
-        natural += 8;   // gap after group (except last handled below)
-    }
-    natural -= 8;   // no trailing gap
+        for (size_t i = 0; i < g.items.size(); ++i)
+            natural += g.widths[i] + (i + 1 < g.items.size() ? innerGap : 0);
     const int avail = openRight - openLeft;
-    const int gap = groups.size() > 1 ? juce::jmax (8, (avail - natural) / (int) groups.size() - 1) : 8;
+    const int gap = groups.size() > 1 ? juce::jmax (8, (avail - natural) / (int) (groups.size() - 1)) : 8;
 
     int x = openLeft;
     for (size_t gi = 0; gi < groups.size(); ++gi)
@@ -827,19 +825,13 @@ void Simple303AudioProcessorEditor::layoutBottomBar()
         for (size_t i = 0; i < g.items.size(); ++i)
         {
             int w = g.widths[i];
-            if (gi == groups.size() - 1 && i + 1 == g.items.size())
-            {
-                // flush the last COMPONENT's right edge with the opening (face inset 3)
-                if (g.combo) x = openRight - w;
-                else x = openRight - w - 3;
-            }
             if (g.combo)
                 g.items[i]->setBounds (x, by + 1, w, 32);
             else
                 g.items[i]->setBounds (S116::buttonBoundsFromFace ({ x, by, w, face }));
-            x += w + (i + 1 < g.items.size() ? 8 : 0);
+            x += w + (i + 1 < g.items.size() ? innerGap : 0);
         }
-        x += gap;
+        if (gi + 1 < groups.size()) x += gap;   // equal gap BETWEEN groups only
     }
 }
 
@@ -1633,35 +1625,53 @@ void Simple303AudioProcessorEditor::auditSpacing (bool verbose)
 // (c) grid: every knob/button centre x on the 72px grid (synth) or listed columns (fx/settings).
 void Simple303AudioProcessorEditor::auditGrid (bool verbose)
 {
-    int bad = 0;
-    auto onGrid = [] (int cx, int gridX, int pitch) {
-        int n = (cx - gridX) / pitch;
-        int centre = gridX + n * pitch + pitch / 2;
-        return std::abs (cx - centre) <= 1;
+    // Read REAL component bounds (editor coords), never layout constants.
+    // Derive gridX and pitch from the actual first two pitch-knob centres.
+    if (currentTab != TabView::Synth) { if (verbose) std::cout << "GRID skipped" << std::endl; return; }
+    auto absCentreX = [this] (juce::Component& c) {
+        auto b = c.getBounds();
+        auto* p = c.getParentComponent();
+        while (p != nullptr && p != this) { b.translate (p->getX(), p->getY()); p = p->getParentComponent(); }
+        return b.getCentreX();
     };
-    if (currentTab == TabView::Synth)
+    const int c0 = absCentreX (pitchKnobs[0]);
+    const int c1 = absCentreX (pitchKnobs[1]);
+    const int pitch = c1 - c0;   // real pitch from components
+    const int gridX = c0 - pitch / 2;   // real first column left
+    int bad = 0;
+    auto check = [&] (juce::Component& c, int i) {
+        int expect = gridX + i * pitch + pitch / 2;
+        int cx = absCentreX (c);
+        if (std::abs (cx - expect) > 1) { ++bad; if (verbose) std::cout << "GRID " << c.getName() << " cx=" << cx << " expect=" << expect << std::endl; }
+    };
+    for (int i = 0; i < 16; ++i)
     {
-        const int gridX = 48 + 64 + 8;   // marginL + labelW + gap
-        const int innerW = synthPanel.getWidth() - 8;
-        const int pitch = juce::jmax (72, (innerW - 64 - 8) / 16);   // actual pitch
-        for (auto& k : pitchKnobs) if (! onGrid (k.getBounds().getCentreX(), gridX, pitch)) { ++bad; if (verbose) std::cout << "GRID pitch " << k.getName() << std::endl; }
-        for (auto& b : gateButtons) if (! onGrid (b.getBounds().getCentreX(), gridX, pitch)) { ++bad; if (verbose) std::cout << "GRID gate " << b.getName() << std::endl; }
-        // main knobs must also be on the grid (columns 1-12)
-        juce::Slider* ks[12] = { &tuningKnob,&waveKnob,&cutoffKnob,&resonanceKnob,&envModKnob,&decayKnob,&accentKnob,&driveKnob,&trackKnob,&fmKnob,&accDecayKnob,&slideTimeKnob };
-        for (auto* k : ks) if (! onGrid (k->getBounds().getCentreX(), gridX, pitch)) { ++bad; if (verbose) std::cout << "GRID main " << k->getName() << " cx=" << k->getBounds().getCentreX() << std::endl; }
+        check (pitchKnobs[i], i);
+        check (gateButtons[i], i);
+        check (accentButtons[i], i);
+        check (slideButtons[i], i);
+        check (notePlates[i], i);
     }
+    juce::Slider* ks[12] = { &tuningKnob,&waveKnob,&cutoffKnob,&resonanceKnob,&envModKnob,&decayKnob,&accentKnob,&driveKnob,&trackKnob,&fmKnob,&accDecayKnob,&slideTimeKnob };
+    for (int i = 0; i < 12; ++i) check (*ks[i], i);
+    // strip dashes vs columns
+    const auto& cols = stepLeds.getColumns();
+    for (int i = 0; i < 16 && i < (int) cols.size(); ++i)
+        if (std::abs (cols[i] - (gridX + i * pitch + pitch / 2)) > 1) { ++bad; if (verbose) std::cout << "GRID strip " << i << std::endl; }
+    // last column right + half footprint within 40px of panel inner right
+    int lastRight = absCentreX (slideButtons[15]) + 34 / 2;
+    int panelInnerRight = synthPanel.getX() + synthPanel.getWidth() - 4;
+    int edgeGap = panelInnerRight - lastRight;
+    bool edgeOk = std::abs (edgeGap) <= 40;
+    int lastRowBottom = 0;
+    for (auto& b : slideButtons) { auto bb = b.getBounds(); auto* p=b.getParentComponent(); while(p&&p!=this){bb.translate(p->getX(),p->getY());p=p->getParentComponent();} lastRowBottom = juce::jmax (lastRowBottom, bb.getBottom()); }
+    int band = getHeight() - 16 - lastRowBottom;
     if (verbose)
-    {
-        const int innerW = synthPanel.getWidth() - 8;
-        const int pitch = juce::jmax (72, (innerW - 64 - 8) / 16);
-        int gridRight = 44 + 64 + 8 + 16 * pitch;
-        int lastRowBottom = 0;
-        for (auto& b : slideButtons) lastRowBottom = juce::jmax (lastRowBottom, b.getBounds().getBottom());
-        int band = getHeight() - 16 - lastRowBottom;
-        std::cout << "GRID pitch=" << pitch << " gridRight=" << gridRight << " panelInnerRight=" << (synthPanel.getX() + synthPanel.getWidth() - 4)
-                  << " bandUnderLastRow=" << band << std::endl;
-        std::cout << "GRID bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
-    }
+        std::cout << "GRID REAL pitch=" << pitch << " gridX=" << gridX << " firstCentre=" << c0 << " lastCentre=" << absCentreX (slideButtons[15])
+                  << " lastRight=" << lastRight << " panelInnerRight=" << panelInnerRight << " edgeGap=" << edgeGap << (edgeOk ? "" : " >40")
+                  << " bandUnderLastRow=" << band << " build=" S303_BUILD_ID << std::endl;
+    bool ok = (bad == 0) && edgeOk;
+    if (verbose) std::cout << "GRID bad=" << bad << " " << (ok ? "PASS" : "FAIL") << std::endl;
 }
 
 // (d) combo: current + every item fits one line at 14px in the text area.
@@ -1766,6 +1776,14 @@ void Simple303AudioProcessorEditor::auditTextSize (bool verbose)
         if (! ok) ++bad;
     }
     if (verbose) std::cout << "TEXTSIZE bad=" << bad << " " << (bad == 0 ? "PASS" : "FAIL") << std::endl;
+    // tempo LCD contrast: ledReadout on lcdTop >= 4.5:1
+    {
+        auto& t = S116::skin().theme();
+        double r = contrast (t.ledReadout, t.lcdTop);
+        bool ok = r >= 4.5;
+        if (verbose) std::cout << "TEXTSIZE tempo-lcd-contrast " << juce::String (r, 2) << ":1 " << (ok ? "PASS" : "FAIL") << std::endl;
+        bad = bad + (ok ? 0 : 1);
+    }
 }
 
 // Gesture LCD audit by simulation: hover/drag/wheel show NAME+value, hold 1.5s,
@@ -2066,5 +2084,15 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditIndicators (verbose);
     auditEars (verbose);
     return true;
+}
+
+void Simple303AudioProcessorEditor::debugSaveScreenshot (const juce::String& path)
+{
+    auto img = createComponentSnapshot (getLocalBounds());
+    auto* f = new juce::File (path);
+    juce::FileOutputStream out (*f);
+    std::unique_ptr<juce::ImageFileFormat> png (juce::ImageFileFormat::findImageFormatForFileExtension (juce::File (path)));
+    if (png != nullptr) png->writeImageToStream (img, out);
+    std::cout << "SCREENSHOT " << path << " build=" S303_BUILD_ID << " size=" << getWidth() << "x" << getHeight() << std::endl;
 }
 #endif

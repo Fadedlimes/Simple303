@@ -74,6 +74,10 @@ if(S303_ENABLE_DEBUG_AUDIT)
     target_compile_definitions(Simple303 PRIVATE S303_ENABLE_DEBUG_AUDIT=1)
 endif()
 
+# Build id (git short hash) for audit logs / screenshot file names
+execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} OUTPUT_VARIABLE S303_BUILD_ID OUTPUT_STRIP_TRAILING_WHITESPACE)
+target_compile_definitions(Simple303 PRIVATE S303_BUILD_ID="${S303_BUILD_ID}")
+
 target_link_libraries(Simple303
     PRIVATE
         s116_ui
