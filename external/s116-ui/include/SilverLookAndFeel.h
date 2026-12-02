@@ -252,11 +252,10 @@ public:
                                 const S116::Theme& t, bool over, bool down)
     {
         const bool on = b.getToggleState();
-        const bool pressed = on || down;
+        const bool pressed = down;   // inset only while actually pressed (not latched-on)
         const juce::Colour black (0xff060607);
 
-        // The panel the step sits on (mid of the panel gradient) chooses the
-        // boundary outline: near-black on light panels, white on dark panels.
+        // The panel the step sits on chooses the boundary outline (off-state edge).
         const auto panel = t.panelTop.interpolatedWith (t.panelBottom, 0.5f);
         const bool lightPanel = panel.getPerceivedBrightness() > 0.45f;
         const juce::Colour edge = lightPanel ? juce::Colour (0xff14171a) : juce::Colours::white;
@@ -269,39 +268,22 @@ public:
         const float rad = juce::jmin (4.0f, face.getWidth() * 0.25f, face.getHeight() * 0.25f);
         if (pressed) face.translate (0.0f, 2.0f);
 
-        // 1 px boundary outline (the off-state edge vs the panel), then the
-        // recessed black ring, then the lens body.
-        g.setColour (edge);
-        g.drawRoundedRectangle (face.expanded (2.0f), rad + 2.0f, 1.0f);
-        g.setColour (black);
-        g.fillRoundedRectangle (face.expanded (1.0f), rad + 1.0f);
-
-        // lens body
-        g.setColour (on ? t.ledOn : t.ledOff);
+        // raised ledge button: drop shadow, face, top highlight, bottom shade
+        g.setColour (t.btnLedge.withAlpha (0.7f));
+        g.fillRoundedRectangle (full.withTrimmedLeft (3).withTrimmedRight (3).translated (0.0f, 2.0f), rad + 1.0f);
+        g.setColour (t.btnTop);
         g.fillRoundedRectangle (face, rad);
-
         {
             juce::Graphics::ScopedSaveState ss (g);
             juce::Path fp; fp.addRoundedRectangle (face, rad);
             g.reduceClipRegion (fp);
-
-            if (on)
-            {
-                // outer glow (unchanged) + subtle inner lens glow
-                g.setColour (t.ledOn.withAlpha (0.12f)); g.fillRoundedRectangle (face.expanded (5.0f, 4.0f), rad + 3.0f);
-                g.setColour (t.ledOn.withAlpha (0.22f)); g.fillRoundedRectangle (face.expanded (2.5f, 2.0f), rad + 2.0f);
-                // inner glow: brighter centre fading to the lens edge (lens look)
-                g.setGradientFill (juce::ColourGradient (
-                    juce::Colours::white.withAlpha (0.18f), face.getCentreX(), face.getCentreY() - face.getHeight() * 0.15f,
-                    juce::Colours::transparentBlack, face.getCentreX(), face.getCentreY() + face.getHeight() * 0.45f, true));
-                g.fillRect (face);
-            }
-            else
-            {
-                g.setColour (black.withAlpha (0.6f));
-                g.fillRect (face.getX(), face.getY(), face.getWidth(), 1.0f);
-            }
-
+            // top highlight / bottom shade (raised shading, both states)
+            g.setColour (juce::Colours::white.withAlpha (0.20f));
+            g.fillRect (face.getX(), face.getY(), face.getWidth(), 1.0f);
+            g.setGradientFill (juce::ColourGradient::vertical (
+                juce::Colours::transparentBlack, face.getY(),
+                black.withAlpha (0.35f), face.getBottom()));
+            g.fillRect (face);
             if (pressed)
             {
                 g.setColour (black.withAlpha (0.20f)); g.fillRect (face);
@@ -313,10 +295,36 @@ public:
             {
                 g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRect (face);
             }
+        }
 
-            // top edge highlight
-            g.setColour (juce::Colours::white.withAlpha (0.2f));
-            g.fillRect (face.getX(), face.getY(), face.getWidth(), 1.0f);
+        // 1 px boundary outline (off-state edge vs panel)
+        g.setColour (edge);
+        g.drawRoundedRectangle (face.withTrimmedLeft (1).withTrimmedTop (1), rad, 1.0f);
+
+        // the lens (the only on/off difference)
+        auto lens = face.withTrimmedLeft (4).withTrimmedRight (4).withTrimmedTop (4).withTrimmedBottom (4);
+        g.setColour (black);
+        g.fillRoundedRectangle (lens.expanded (1.0f), rad);
+        g.setColour (on ? t.ledOn : t.ledOff);
+        g.fillRoundedRectangle (lens, rad - 1.0f);
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            juce::Path fp; fp.addRoundedRectangle (lens, rad - 1.0f);
+            g.reduceClipRegion (fp);
+            if (on)
+            {
+                g.setColour (t.ledOn.withAlpha (0.12f)); g.fillRoundedRectangle (lens.expanded (3.0f, 2.0f), rad);
+                g.setColour (t.ledOn.withAlpha (0.22f)); g.fillRoundedRectangle (lens.expanded (1.5f, 1.0f), rad);
+                g.setGradientFill (juce::ColourGradient (
+                    juce::Colours::white.withAlpha (0.18f), lens.getCentreX(), lens.getCentreY() - lens.getHeight() * 0.15f,
+                    juce::Colours::transparentBlack, lens.getCentreX(), lens.getCentreY() + lens.getHeight() * 0.45f, true));
+                g.fillRect (lens);
+            }
+            else
+            {
+                g.setColour (black.withAlpha (0.6f));
+                g.fillRect (lens.getX(), lens.getY(), lens.getWidth(), 1.0f);
+            }
         }
     }
 

@@ -108,4 +108,4 @@ Wire three user settings to your plugin state: chassis theme (`skin().setTheme`)
 
 ## Version
 
-1.6.4
+1.6.5
