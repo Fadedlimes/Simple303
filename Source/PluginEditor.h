@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "StepLedStrip.h"
+#include "Smiley.h"
 
 #include "S116Theme.h"
 #include "SkinManager.h"
@@ -162,6 +163,7 @@ private:
 
     // ---- live sequencer visuals (C2 restyles; behaviour kept) ----
     StepLedStrip stepLeds;
+    Smiley smiley;
     juce::Rectangle<int> smileyRect;   // reserved for C2 artwork
     juce::Label gateRowLabel, accRowLabel, slideRowLabel;
 
@@ -204,6 +206,7 @@ private:
     void auditGesture (bool verbose);
     void auditNotePlates (bool verbose);
     void auditRing (bool verbose);
+    void auditSmiley (bool verbose);
 public:
     bool runAudits (bool verbose);
     void debugSetTab (int t) { currentTab = t == 0 ? TabView::Synth : t == 1 ? TabView::FxRack : TabView::Settings; showPage(); }

@@ -21,6 +21,13 @@ FetchContent_MakeAvailable(JUCE)
 # S-116 UI kit (vendored under external/s116-ui; fonts via BinaryData)
 add_subdirectory(external/s116-ui)
 
+# Plugin assets (smiley sticker) via BinaryData (unique header/namespace to avoid
+# clashing with the kit's BinaryData.h)
+juce_add_binary_data(Simple303Assets
+    NAMESPACE S303Assets
+    HEADER_NAME S303AssetsBinaryData.h
+    SOURCES Source/Assets/smiley_melt_sticker.svg)
+
 file(GLOB_RECURSE DSP_SOURCES "DSPCode/*.cpp" "DSPCode/*.h")
 file(GLOB_RECURSE PLUGIN_SOURCES "Source/*.cpp" "Source/*.h")
 
@@ -70,6 +77,7 @@ endif()
 target_link_libraries(Simple303
     PRIVATE
         s116_ui
+        Simple303Assets
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_basics

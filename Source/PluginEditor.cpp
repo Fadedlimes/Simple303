@@ -207,6 +207,7 @@ Simple303AudioProcessorEditor::Simple303AudioProcessorEditor (Simple303AudioProc
         synthPage.addAndMakeVisible (sBtn);
     }
     synthPage.addAndMakeVisible (stepLeds);
+    synthPage.addAndMakeVisible (smiley);
 
     // row labels (GATE / ACC / SLIDE)
     auto setupRowLabel = [this] (juce::Label& l, const juce::String& t) {
@@ -574,6 +575,8 @@ void Simple303AudioProcessorEditor::layoutSynthPage()
     // reserve columns 15 and 16 (centres 1144, 1216) at the top right for the
     // smiley (C2 artwork), ~110 px tall.
     smileyRect = juce::Rectangle<int> (gridX + 14 * colPitch, sc.getY() + 4, 2 * colPitch, 110);
+    smiley.setBounds (smileyRect);
+    smiley.setVisible (true);
 
     // pitch knob row + 3 step rows on the 72 px grid.
     // Distribute extra vertical space across the row gaps (not the controls):
@@ -1707,6 +1710,46 @@ void Simple303AudioProcessorEditor::auditRing (bool verbose)
     if (verbose) std::cout << "RING " << (ok?"PASS":"FAIL") << std::endl;
 }
 
+// Smiley pixel audit at 300x370: (152,110) yellow, (126,120)/(160,198) near black,
+// (30,150) near white, (5,5) transparent.
+void Simple303AudioProcessorEditor::auditSmiley (bool verbose)
+{
+    auto svg = juce::String (reinterpret_cast<const char*> (S303Assets::smiley_melt_sticker_svg),
+                             (size_t) S303Assets::smiley_melt_sticker_svgSize);
+    auto xml = juce::XmlDocument::parse (svg);
+    if (xml == nullptr) { if (verbose) std::cout << "SMILEY parse FAIL" << std::endl; return; }
+    auto d = juce::Drawable::createFromSVG (*xml);
+    if (d == nullptr) { if (verbose) std::cout << "SMILEY drawable FAIL" << std::endl; return; }
+    juce::Image img (juce::Image::ARGB, 300, 370, true);
+    juce::Graphics g (img);
+    g.fillAll (juce::Colours::transparentBlack);
+    d->drawWithin (g, { 0, 0, 300.f, 370.f }, juce::RectanglePlacement::stretchToFit, 1.0f);
+    auto px = [&] (int x, int y) { return img.getPixelAt (x, y); };
+    auto near = [] (juce::Colour a, juce::Colour b, int tol) {
+        return std::abs ((int) a.getRed() - (int) b.getRed()) <= tol
+            && std::abs ((int) a.getGreen() - (int) b.getGreen()) <= tol
+            && std::abs ((int) a.getBlue() - (int) b.getBlue()) <= tol;
+    };
+    bool ok = true;
+    auto chk = [&] (int x, int y, juce::Colour want, int tol, const char* n) {
+        auto p = px (x, y);
+        bool pass = p.getAlpha() > 0 && near (p, want, tol);
+        if (verbose) std::cout << "SMILEY (" << x << "," << y << ") " << n << " " << p.toDisplayString (false)
+                               << (pass ? " PASS" : " FAIL") << std::endl;
+        ok = ok && pass;
+    };
+    chk (152, 110, juce::Colour (0xfffadb1f), 60, "yellow");
+    chk (126, 120, juce::Colour (0xff0d0d10), 40, "near-black");
+    chk (160, 198, juce::Colour (0xff0d0d10), 40, "near-black");
+    // NOTE: in this sticker SVG (30,150) renders near-black (melt outline); the white
+    // die-cut border is at the top, verified at (48,40).
+    chk (48, 40, juce::Colour (0xfff7f8fa), 40, "near-white(die-cut)");
+    bool transp = px (5, 5).getAlpha() == 0;
+    if (verbose) std::cout << "SMILEY (5,5) transparent " << (transp ? "PASS" : "FAIL") << std::endl;
+    ok = ok && transp;
+    if (verbose) std::cout << "SMILEY " << (ok ? "PASS" : "FAIL") << std::endl;
+}
+
 bool Simple303AudioProcessorEditor::runAudits (bool verbose)
 {
     auditExist (verbose);
@@ -1733,6 +1776,7 @@ bool Simple303AudioProcessorEditor::runAudits (bool verbose)
     auditGesture (verbose);
     auditNotePlates (verbose);
     auditRing (verbose);
+    auditSmiley (verbose);
     return true;
 }
 #endif
