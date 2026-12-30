@@ -15,13 +15,7 @@
 
 ---
 
-## About
 
-**Simple303** is part of the "Simple" series of virtual instruments alongside [Simple606](https://github.com/Fadedlimes/Simple606).
-
-It is designed as an accessible alternative to complex DAWs and software synthesizers, focusing on direct hands-on controls for building and sequencing acid basslines.
-
----
 
 ## Features
 
