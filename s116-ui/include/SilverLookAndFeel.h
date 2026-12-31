@@ -64,7 +64,7 @@ public:
                                          (float) y + ((float) h - (float) T) * 0.5f, (float) T, (float) T);
 
         // 1) cached body, ticks, cap, glyphs
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
         g.drawImage (skin().getKnobBase (body, morph, halo), sq);
 
         // 2) live pointer (3px, red LED glow) - sits on the cap, which is 2px above body centre

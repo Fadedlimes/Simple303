@@ -48,7 +48,7 @@ namespace S116
                 ig.addTransform (juce::AffineTransform::scale ((float) S));
                 paintSkin (ig, getLocalBounds().toFloat(), skin().theme());
             }
-            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
             g.drawImage (cache, getLocalBounds().toFloat());
             paintDynamic (g);
         }
@@ -88,6 +88,8 @@ namespace S116
     // ------------------------------------------------------------------------
     class ChassisBackground : public SkinnedComponent
     {
+    public:
+        ChassisBackground() { setOpaque (true); }
     protected:
         void paintSkin (juce::Graphics& g, juce::Rectangle<float> b, const Theme& t) override
         {

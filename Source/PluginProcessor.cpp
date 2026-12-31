@@ -24,6 +24,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout Simple303AudioProcessor::cre
 
     // Sequencer Settings
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("SEQLEN", 1), "Pattern Length", juce::StringArray { "16 Steps", "32 Steps", "48 Steps", "64 Steps" }, 3));
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("SEQ_ENABLE", 1), "Internal Sequencer", true));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("THEME", 1), "Theme", juce::StringArray { "Classic Red", "Acid Green", "Cyber Cyan", "Electric Violet", "Solar Amber", "Trans Pride" }, 0));
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("GUI_THEME", 1), "GUI Theme", juce::StringArray { "Graphite", "JP-8000 Blue", "Classic Silver", "SH-101 Red" }, 0,
         juce::AudioParameterChoiceAttributes().withAutomatable(false)));
@@ -111,6 +112,7 @@ void Simple303AudioProcessor::prepareToPlay(double sampleRate, int /*samplesPerB
     currentlyPlayingNote = -1;
     wasPlaying = false;
     wasHostPlaying = false;
+    seqEnabledPrev = true;
 
     arpSampleCounter = 0.0;
     arpIndex = 0;
@@ -334,7 +336,7 @@ void Simple303AudioProcessor::processPlateReverb(float& left, float& right, floa
 }
 
 // Unified Direct MIDI & Arpeggiator Input Processor
-void Simple303AudioProcessor::handleMidiInput(const juce::MidiBuffer& midiMessages, float tempo, int numSamples)
+void Simple303AudioProcessor::handleMidiInput(const juce::MidiBuffer& midiMessages, float tempo, int numSamples, bool seqEnabled)
 {
     int arpMode = static_cast<int>(apvts.getRawParameterValue("ARPMODE")->load());
     bool arpHold = apvts.getRawParameterValue("ARPHOLD")->load() > 0.5f;
@@ -344,10 +346,13 @@ void Simple303AudioProcessor::handleMidiInput(const juce::MidiBuffer& midiMessag
         auto msg = metadata.getMessage();
 
         // 1. Hardware MIDI Realtime Transport (for Standalone / Hardware Sequencers)
-        if (msg.isMidiStart() || msg.isMidiContinue())
-            isPlaying.store(true);
-        else if (msg.isMidiStop())
-            isPlaying.store(false);
+        if (seqEnabled)
+        {
+            if (msg.isMidiStart() || msg.isMidiContinue())
+                isPlaying.store(true);
+            else if (msg.isMidiStop())
+                isPlaying.store(false);
+        }
 
         // 2. Direct MIDI Keyboard Playing (When ARP is OFF)
         if (arpMode == 0)
@@ -624,6 +629,35 @@ void Simple303AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     auto totalNumOutputChannels = getTotalNumOutputChannels();
 
     float tempo = apvts.getRawParameterValue("TEMPO")->load();
+    const bool seqEnabled = apvts.getRawParameterValue("SEQ_ENABLE")->load() > 0.5f;
+
+    // Internal sequencer enable/disable
+    if (! seqEnabled && seqEnabledPrev)
+    {
+        // Only release the internal sequencer's own active note — do NOT force wasPlaying=true
+        // when it was already stopped, and do NOT emit midiStop/allNotesOff that kills external MIDI.
+        if (stepGateActive && currentlyPlayingNote != -1)
+        {
+            synth.noteOn(currentlyPlayingNote, 0, 0.0);
+            currentlyPlayingNote = -1;
+        }
+        isPlaying.store(false);
+        wasPlaying = false;
+        stepGateActive = false;
+        currentStepIsSliding = false;
+        currentStep = startStepOffset.load();
+        sampleCounter = 0.0;
+    }
+    if (seqEnabled && ! seqEnabledPrev)
+    {
+        // switched back on: ensure clean start
+        isPlaying.store(false);
+        wasPlaying = false;
+        currentlyPlayingNote = -1;
+        stepGateActive = false;
+        currentStepIsSliding = false;
+    }
+    seqEnabledPrev = seqEnabled;
 
     // 1. Host DAW PlayHead Transport & Tempo Sync
     if (auto* playHead = getPlayHead())
@@ -648,16 +682,24 @@ void Simple303AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
             // Sync Play / Stop Transport from Host DAW
             bool hostIsPlaying = position->getIsPlaying();
-            if (hostIsPlaying != wasHostPlaying)
+            if (seqEnabled)
             {
-                isPlaying.store(hostIsPlaying);
+                if (hostIsPlaying != wasHostPlaying)
+                {
+                    isPlaying.store(hostIsPlaying);
+                    wasHostPlaying = hostIsPlaying;
+                }
+            }
+            else
+            {
                 wasHostPlaying = hostIsPlaying;
+                isPlaying.store(false);
             }
         }
     }
 
     // 2. Process Incoming MIDI (Direct Keyboard & Arp)
-    handleMidiInput(midiMessages, tempo, buffer.getNumSamples());
+    handleMidiInput(midiMessages, tempo, buffer.getNumSamples(), seqEnabled);
 
     float waveVal = apvts.getRawParameterValue("WAVEFORM")->load() * 0.01f;
     synth.setWaveform(static_cast<double>(waveVal));
@@ -690,12 +732,23 @@ void Simple303AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     int seqLen = getSequenceLength();
     int pageOffset = startStepOffset.load();
 
+    if (! seqEnabled)
+        isPlaying.store (false);
     bool playing = isPlaying.load();
+
+    bool incomingHasStart = false, incomingHasStop = false;
+    for (const auto metadata : midiMessages)
+    {
+        auto m = metadata.getMessage();
+        if (m.isMidiStart() || m.isMidiContinue()) incomingHasStart = true;
+        if (m.isMidiStop()) incomingHasStop = true;
+    }
 
     // Start Internal Sequencer
     if (playing && !wasPlaying)
     {
-        outMidi.addEvent(juce::MidiMessage::midiStart(), 0);
+        if (seqEnabled && ! incomingHasStart)
+            outMidi.addEvent(juce::MidiMessage::midiStart(), 0);
 
         int queued = queuedPatternIndex.exchange(-1);
         if (queued >= 0 && queued < 4)
@@ -713,8 +766,10 @@ void Simple303AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     else if (!playing && wasPlaying)
     {
         synth.allNotesOff();
-        outMidi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
-        outMidi.addEvent(juce::MidiMessage::midiStop(), 0);
+        if (seqEnabled && ! incomingHasStop)
+            outMidi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+        if (seqEnabled && ! incomingHasStop)
+            outMidi.addEvent(juce::MidiMessage::midiStop(), 0);
         currentlyPlayingNote = -1;
         stepGateActive = false;
         currentStepIsSliding = false;
@@ -870,7 +925,8 @@ void Simple303AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
             rightChannel[sample] = r;
     }
 
-    midiMessages.swapWith(outMidi);
+    if (! outMidi.isEmpty())
+        midiMessages.addEvents(outMidi, 0, buffer.getNumSamples(), 0);
 }
 
 juce::String Simple303AudioProcessor::exportPresetToXmlString()

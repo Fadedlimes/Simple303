@@ -62,7 +62,7 @@ private:
     void processDs1Distortion(float& left, float& right, float dist, float tone, float level, float mix);
     void processStereoDelay(float& left, float& right, int timeChoice, float fdbk, bool pingpong, float mix, float tempo);
     void processPlateReverb(float& left, float& right, float size, float decay, float predly, float hpf, float lpf, float mix);
-    void handleMidiInput(const juce::MidiBuffer& midiMessages, float tempo, int numSamples);
+    void handleMidiInput(const juce::MidiBuffer& midiMessages, float tempo, int numSamples, bool seqEnabled);
 
     rosic::Open303 synth;
 
@@ -77,6 +77,7 @@ private:
     int currentlyPlayingNote = -1;
     bool wasPlaying = false;
     bool wasHostPlaying = false;
+    bool seqEnabledPrev = true;
 
     // Arpeggiator & Direct MIDI State
     std::vector<int> activeMidiNotes;
