@@ -8,8 +8,10 @@
 [![Release](https://img.shields.io/github/v/release/Fadedlimes/Simple303?include_prereleases&color=orange)](https://github.com/Fadedlimes/Simple303/releases)
 [![License](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/Fadedlimes/Simple303/releases)
+<img width="1486" height="771" alt="image" src="https://github.com/user-attachments/assets/3c1d3942-467c-4b14-8949-cf0ecd9a3f4e" />
+<img width="1485" height="772" alt="image" src="https://github.com/user-attachments/assets/b0338456-8c75-4896-a711-8bd3188d6d4c" />
+<img width="1486" height="772" alt="image" src="https://github.com/user-attachments/assets/de19649e-43d7-42df-b325-0928816683e8" />
 
-<img width="2672" height="1980" alt="contact_sheet" src="https://github.com/user-attachments/assets/43ffdba8-ddef-4d57-81c7-3d75bcd9a9fa" />
 
 </div>
 
